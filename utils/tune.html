@@ -1,0 +1,1124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tune pacing</title>
+<style>
+  :root {
+    --bg: #1C1C1C; --panel: #242424; --line: #3a3a3a; --text: #ECECEC; --muted: #9a9a9a;
+    --input: #58C4DD; --output: #83C167; --insight: #FFFF00; --error: #FC6255; --aux: #9A72AC;
+    --own: #F0A050; --hi: #2e3d44; --now: rgba(252, 98, 85, .17);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.4 system-ui, "Segoe UI", sans-serif; }
+  button, select, input, textarea { font: inherit; color: var(--text); background: #2c2c2c; border: 1px solid var(--line); border-radius: 4px; }
+  button { padding: 3px 9px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--input); }
+  button:disabled { opacity: .45; cursor: default; }
+  button.primary { border-color: var(--output); }
+  button.dirty { background: #3d4a2c; }
+  input[type=number] { width: 4.6em; padding: 1px 3px; }
+  code, .mono { font-family: Consolas, "Cascadia Mono", monospace; font-size: 12.5px; }
+  header { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 6px 8px; background: #151515; border-bottom: 1px solid var(--line); }
+  header .spacer { flex: 1; }
+  #clips button { border-radius: 4px 4px 0 0; }
+  #clips button.on { background: var(--hi); border-color: var(--input); }
+  .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-left: 5px; vertical-align: middle; }
+  .dot.stale { background: var(--error); } .dot.edited { background: var(--own); }
+  #status { flex-basis: 100%; padding: 0 2px; min-height: 18px; color: var(--muted); font-size: 13px; white-space: pre-wrap; }
+  #status .err { color: var(--error); } #status .ok { color: var(--output); }
+  main { display: grid; grid-template-columns: minmax(380px, 46%) 1fr; gap: 10px; padding: 0 8px 8px; }
+  @media (max-width: 1050px) { main { grid-template-columns: 1fr; } #playercol { position: sticky; z-index: 4; background: var(--bg); padding-bottom: 4px; } video { max-height: 28vh; max-width: calc(28vh * 854 / 480); margin: 0 auto; } }
+  #playercol { align-self: start; position: sticky; top: 44px; }
+  video { width: 100%; background: #000; display: block; border: 1px solid var(--line); }
+  #timeline { position: relative; height: 26px; margin-top: 6px; background: #111; border: 1px solid var(--line); cursor: pointer; overflow: hidden; }
+  #timeline .seg { position: absolute; top: 3px; bottom: 3px; }
+  #timeline .seg.anim { background: #5b5b5b; } #timeline .seg.anim.alt { background: #777; }
+  #timeline .seg.sel { top: 0; bottom: 0; outline: 2px solid var(--input); z-index: 1; }
+  #playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--error); z-index: 2; pointer-events: none; }
+  .k-tick { background: #b9b9b9; } .k-register { background: var(--input); } .k-read { background: var(--output); }
+  .k-think { background: var(--insight); } .k-none { background: transparent; } .k-wait, .k-custom { background: var(--aux); }
+  #transport { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+  #clock { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .seg-toggle button.on { background: var(--hi); border-color: var(--input); }
+  #legend { margin-top: 6px; color: var(--muted); font-size: 12px; display: flex; flex-wrap: wrap; gap: 10px; }
+  #legend i { display: inline-block; width: 12px; height: 10px; margin-right: 4px; vertical-align: middle; border-radius: 2px; }
+  #stalebar { margin-bottom: 4px; font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .warn { color: var(--error); } .muted { color: var(--muted); }
+  .help { color: var(--muted); font-size: 13px; }
+  .help #legend { margin: 6px 0 10px; }
+  .help kbd { font-family: inherit; border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; color: var(--text); }
+  #tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 6px; position: sticky; top: 44px; background: var(--bg); z-index: 3; padding-top: 2px;
+          box-shadow: 0 7px 0 var(--bg); }   /* covers the margin, which content would otherwise show through */
+  #tabs button { border-radius: 4px 4px 0 0; border-bottom: none; }
+  #tabs button.on { background: var(--hi); border-color: var(--input); }
+  #tabs .count { color: var(--own); margin-left: 3px; }
+  .stage { margin: 4px 0 10px; }
+  .stage > summary { cursor: pointer; font-weight: 600; padding: 3px 0; }
+  .stage > summary .muted { font-weight: 400; }
+  table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+  col.c-check { width: 26px; } col.c-n { width: 30px; } col.c-at { width: 56px; } col.c-speed { width: 70px; }
+  col.c-pause { width: 150px; } col.c-sec { width: 66px; } col.c-group { width: 150px; } col.c-flags { width: 52px; }
+  th { text-align: left; font-weight: 500; color: var(--muted); font-size: 12px; padding: 2px 4px; border-bottom: 1px solid var(--line); }
+  td { padding: 2px 4px; border-bottom: 1px solid #2c2c2c; vertical-align: middle; overflow: hidden; }
+  tr.detail td { overflow: visible; }
+  tr.step { cursor: pointer; }
+  tr.step:hover { background: #262626; }
+  tr.step.sel { background: var(--hi); }
+  /* The step at the playhead, tinted like the playhead: an image over the row's own colour, so a
+     selected row shows both. In a collapsed stage, the stage's heading shows it instead. */
+  tr.step.now, details.stage.now:not([open]) > summary { background-image: linear-gradient(var(--now), var(--now)); }
+  tr.step.now td:first-child, details.stage.now:not([open]) > summary { box-shadow: inset 4px 0 var(--error); }
+  tr.detail td { background: #202a2e; padding: 8px 10px 10px; cursor: default; }
+  /* Too narrow for one line per step (the fixed columns take 600 px and the animation would get
+     nothing): two lines, the step and its animation on the first, its settings under the animation. */
+  #tabbody { container-type: inline-size; }
+  @container (max-width: 800px) {
+    .stage table, .stage thead, .stage tbody { display: block; }
+    .stage colgroup { display: none; }
+    .stage tr.step, .stage thead tr { display: grid; grid-template-columns: 26px 30px 56px 70px 150px 66px minmax(0, 1fr) auto;
+                                      align-items: center; border-bottom: 1px solid #2c2c2c; }
+    .stage thead tr { border-bottom-color: var(--line); }
+    .stage tr.step > td, .stage thead th { display: block; border: none; }
+    .stage tr > :nth-child(1) { grid-area: 1 / 1; } .stage tr > :nth-child(2) { grid-area: 1 / 2; }
+    .stage tr > :nth-child(3) { grid-area: 1 / 3; } .stage tr > :nth-child(4) { grid-area: 1 / 4 / 2 / 8; }
+    .stage tr > :nth-child(9) { grid-area: 1 / 8; }
+    .stage tr > :nth-child(5) { grid-area: 2 / 4; } .stage tr > :nth-child(6) { grid-area: 2 / 5; }
+    .stage tr > :nth-child(7) { grid-area: 2 / 6; } .stage tr > :nth-child(8) { grid-area: 2 / 7 / 3 / 9; }
+    .stage tr.detail, .stage tr.detail > td { display: block; }
+    tr.step.now { box-shadow: inset 4px 0 var(--error); }     /* down both lines, not just the first cell */
+    tr.step.now td:first-child { box-shadow: none; }
+  }
+  .src-code { } .src-step input, .src-step select { border-color: var(--own); } .src-group input, .src-group select { border-color: var(--aux); }
+  .src-auto input, .src-auto select { border-color: var(--input); }
+  .chip { display: inline-block; padding: 0 6px; border-radius: 9px; font-size: 12px; border: 1px solid var(--line); white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; vertical-align: middle; }
+  .chip.auto { border-color: var(--input); color: var(--input); } .chip.named { border-color: var(--aux); color: #c8a8d8; }
+  .chip.detached { border-style: dashed; color: var(--muted); } .chip.moves { border-color: var(--own); color: var(--own); }
+  .badge { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; font-size: 12px; text-align: center; }
+  .badge.prob { background: var(--error); color: #111; } .badge.note { background: var(--insight); color: #111; }
+  .fp { max-width: calc(100% - 60px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; vertical-align: middle; }
+  .units { color: var(--muted); font-size: 12px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 4px 0; }
+  .box { border: 1px solid var(--line); border-radius: 5px; padding: 8px 10px; margin: 6px 0; background: var(--panel); }
+  .box h4 { margin: 0 0 6px; font-size: 13.5px; }
+  textarea { width: 100%; min-height: 54px; padding: 4px 6px; resize: vertical; }
+  .selbar { position: sticky; top: var(--below-tabs, 76px); z-index: 2; background: #2a2416; border: 1px solid var(--own); border-radius: 5px; padding: 6px 8px; margin-bottom: 6px; }
+  .field { display: grid; grid-template-columns: 1fr; gap: 3px; margin: 4px 0; }
+  .field textarea { min-height: 34px; font-family: Consolas, monospace; font-size: 12.5px; }
+  .field textarea.unapplied { border-color: var(--own); }
+  .codefield { padding: 3px 6px; border: 1px dashed var(--line); border-radius: 4px; color: var(--muted); }
+  .note { border-left: 3px solid var(--insight); padding: 4px 8px; margin: 6px 0; background: #26261f; }
+  .note.done { border-color: var(--output); opacity: .75; } .note.reverted { border-color: var(--error); }
+  .note .meta { color: var(--muted); font-size: 12px; }
+  .reply { margin-top: 4px; padding: 4px 6px; background: #1f2a1f; border-radius: 4px; white-space: pre-wrap; }
+  a, .link { color: var(--input); cursor: pointer; text-decoration: none; }
+  .hidden { display: none !important; }
+  .why { width: 16em; }
+</style>
+</head>
+<body>
+<header>
+  <select id="file" title="Video"></select>
+  <span id="clips"></span>
+  <span class="spacer"></span>
+  <button id="undo" title="Undo (Ctrl+Z)">Undo</button>
+  <button id="redo" title="Redo (Ctrl+Y)">Redo</button>
+  <input id="why" class="why" placeholder="why (optional, saved with changes)">
+  <button id="save" class="primary" title="Write timing.json (Ctrl+S)">Save</button>
+  <button id="render" title="Save, then re-render this clip at low res">Render clip</button>
+  <button id="renderall" title="Save, then re-render every clip that is out of date">Render out-of-date</button>
+  <button id="draft" title="Number and join the low-res clips, with chapters, and write the step list">Make draft</button>
+  <div id="status"></div>  <!-- in the sticky header, so a message is seen wherever the page is scrolled -->
+</header>
+<main>
+  <section id="playercol">
+    <div id="stalebar"></div>
+    <video id="video" muted playsinline preload="auto"></video>
+    <div id="timeline"><div id="segs"></div><div id="playhead"></div></div>
+    <div id="transport">
+      <button id="prev" title="Previous step (Left arrow)">&#9664;</button>
+      <button id="play" title="Play / pause (Space)">Play</button>
+      <button id="next" title="Next step (Right arrow)">&#9654;</button>
+      <label title="Loop two steps either side of the selected one (L)"><input type="checkbox" id="loop"> loop</label>
+      <span class="seg-toggle" title="Edited: your changes, instantly. As rendered: the video as it is (O)">
+        <button id="m-edited" class="on">Edited</button><button id="m-original">As rendered</button>
+      </span>
+      <span id="clock"></span>
+    </div>
+  </section>
+  <section id="panel">
+    <nav id="tabs"></nav>
+    <div id="tabbody"></div>
+  </section>
+</main>
+<template id="help">
+      <div id="legend">
+        <span><i style="background:#666"></i>animation</span>
+        <span><i class="k-tick"></i>tick</span><span><i class="k-register"></i>register</span>
+        <span><i class="k-read"></i>read</span><span><i class="k-think"></i>think</span><span><i class="k-wait"></i>wait / custom</span>
+        <span>field borders: <b style="color:var(--own)">set on the step</b>, <b style="color:#c8a8d8">named group</b>, <b style="color:var(--input)">automatic group</b>, grey = the code</span>
+      </div>
+      <p><kbd>Space</kbd> play/pause, <kbd>&larr;</kbd> <kbd>&rarr;</kbd> previous/next step, <kbd>[</kbd> <kbd>]</kbd> animation slower/faster,
+      <kbd>1</kbd>-<kbd>5</kbd> pause none/tick/register/read/think, <kbd>-</kbd> <kbd>=</kbd> pause 0.1 s shorter/longer,
+      <kbd>L</kbd> loop, <kbd>O</kbd> edited/as rendered, <kbd>D</kbd> detach from group, <kbd>N</kbd> note, <kbd>Ctrl+S</kbd> save, <kbd>Ctrl+Z</kbd>/<kbd>Ctrl+Y</kbd> undo/redo.</p>
+      <p>The step at the playhead is tinted red in the Steps table (in a collapsed stage, the stage's heading is). While playing, the table follows it; scroll away and it stops following until you scroll back.</p>
+      <p>Edited mode plays the latest render with your changes applied at once: animations play faster or slower and pauses hold their frame for the new length. Nothing is rendered until you press Render; Save writes timing.json.</p>
+      <p>Editing a step in a group edits the whole group. Detach a step to tune it on its own (it keeps its values). Automatic groups are the steps one line of code plays in a clip (a loop, or a helper used more than once).</p>
+    </template>
+<script>
+"use strict";
+const TOKEN = "__TOKEN__";
+const START_FILE = __START_FILE__;
+const KINDS = ["none", "tick", "register", "read", "think"];
+const DEFAULT_KEYS = [
+  ["pace", "pace", "animations play this many times slower than their run_time"],
+  ["tick", "tick", "seconds"], ["register", "register", "seconds"], ["think", "think", "seconds, at least"],
+  ["read_per_unit", "read: per word or symbol", "seconds (0.2 = 300 words a minute)"],
+  ["read_base", "read: per piece of text", "seconds to find each new text"],
+  ["read_min", "read: minimum", "seconds"],
+];
+
+let S = null, T = null, saved = "", undoStack = [], redoStack = [], P = {};
+let ci = 0, si = 0, tab = "steps", mode = "edited", playing = false, loopOn = false;
+let checked = new Set(), collapsed = new Set(), byKey = {};
+let segs = [], dur = 0, clockT = 0, clockWall = 0, curSeg = null, nowStep = -1;
+let editingText = null, jobsSeen = new Set(), polling = false;
+
+const $ = id => document.getElementById(id);
+const video = $("video");
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const clone = o => JSON.parse(JSON.stringify(o));
+const r3 = x => Math.round(x * 1000) / 1000;
+const fmt = t => { t = Math.max(0, t); const m = Math.floor(t / 60); return `${m}:${(t - 60 * m).toFixed(1).padStart(4, "0")}`; };
+function canon(o) {
+  if (Array.isArray(o)) return "[" + o.map(canon).join(",") + "]";
+  if (o && typeof o === "object") return "{" + Object.keys(o).sort().map(k => JSON.stringify(k) + ":" + canon(o[k])).join(",") + "}";
+  return JSON.stringify(o);
+}
+const dirty = () => T && canon(T) !== saved;
+function status(msg, cls) { $("status").innerHTML = `<span class="${cls || ""}">${esc(msg)}</span>`; }
+
+async function api(path, body) {
+  const opt = body === undefined ? {} : {method: "POST", headers: {"Content-Type": "application/json", "X-Tune-Token": TOKEN}, body: JSON.stringify(body)};
+  const r = await fetch(path, opt);
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
+
+// ------------------------------------------------------------------ data helpers
+
+const clip = () => S.clips[ci];
+const rec = (c = clip()) => c.record;
+const sim = (c = clip()) => P[c.scene];
+const steps = (c = clip()) => (c.record ? c.record.steps : []);
+function fields(c, i) { return (sim(c)?.steps[i]?.fields) || {}; }
+function pick(f) { const o = {}; for (const k of ["speed", "pause", "seconds"]) if (k in f) o[k] = f[k]; return o; }
+function autoOn() { return T.auto_groups !== false; }
+function autoId(c, s) { const site = s.site || {}; return `${c.scene}|${site.func ?? "?"}|${site.code ?? "?"}`; }   // timing.auto_id
+function autoMembers(c) {
+  const m = {};
+  steps(c).forEach((s, i) => (m[autoId(c, s)] ||= []).push(i));
+  return m;
+}
+function namedOf(key) {
+  for (const [name, g] of Object.entries(T.groups)) if (g.members && key in g.members) return name;
+  return null;
+}
+function autoName(c, aid) {
+  const e = T.auto[aid];
+  if (e && e.name) return e.name;
+  const s = steps(c).find(s => autoId(c, s) === aid);
+  const site = s && s.site || {};
+  const fn = (site.func || "").split(".").pop();
+  const code = (site.code || "?").replace(/^self\./, "");
+  return (fn && fn !== "construct" ? fn + ": " : "") + (code.length > 46 ? code.slice(0, 43) + "..." : code);
+}
+function info(c, i) {
+  const r = steps(c)[i];
+  const own = T.steps[r.key];
+  const ownOk = own && own.expect === r.fingerprint ? own : null;
+  const named = namedOf(r.key);
+  const namedOk = named && T.groups[named].members[r.key] === r.fingerprint ? named : null;
+  const aid = autoId(c, r);
+  const amem = autoMembers(c)[aid] || [];
+  const inAuto = autoOn() && amem.length >= 2;
+  let group = null;
+  if (namedOk) group = {type: "named", id: namedOk, name: namedOk};
+  else if (inAuto) group = {type: "auto", id: aid, name: autoName(c, aid), members: amem};
+  return {r, own: ownOk, named: namedOk, inAuto, amem, group, follows: !ownOk && group ? group : null, detached: !!(ownOk && group)};
+}
+// The settings step i has under the working timing (what the preview will show once it returns).
+function applied(c, i) {
+  const x = info(c, i);
+  return x.own || (x.follows ? (x.follows.type === "named" ? T.groups[x.follows.id] : (T.auto[x.follows.id] || {})) : {});
+}
+function groupEntry(g) { return g.type === "named" ? T.groups[g.id] : (T.auto[g.id] ||= {}); }
+
+// Where an edit to step i goes: its own entry, else the group it follows, else a new own entry
+// (copying what applies now, so nothing but the edited field changes).
+function target(c, i) {
+  const x = info(c, i);
+  if (x.own) return x.own;
+  if (x.follows) return groupEntry(x.follows);
+  return (T.steps[x.r.key] = {expect: x.r.fingerprint, ...pick(fields(c, i))});
+}
+
+function change(fn) {
+  undoStack.push(canon(T)); redoStack = [];
+  fn(); tidy(); afterChange();
+}
+function afterChange() { renderHeader(); schedulePreview(); }
+function tidy() {
+  for (const [key, e] of Object.entries(T.steps)) {
+    const loc = byKey[key];
+    if (!loc || Object.keys(pick(e)).length) continue;
+    const x = info(S.clips[loc.c], loc.i);
+    if (!x.group) delete T.steps[key];                       // an empty entry only matters to detach a step from its group
+  }
+  for (const [aid, e] of Object.entries(T.auto)) if (!Object.keys(pick(e)).length && !e.name) delete T.auto[aid];
+  for (const g of Object.values(T.groups)) g.members ||= {};
+}
+
+// ------------------------------------------------------------------ edits
+
+function setSpeed(c, i, v) {
+  if (!(v > 0)) return;
+  change(() => { const e = target(c, i); if (Math.abs(v - 1) < 1e-9) delete e.speed; else e.speed = r3(v); });
+}
+function setPause(c, i, kind) {
+  change(() => {
+    const e = target(c, i);
+    const code = steps(c)[i].code_pause;
+    delete e.seconds;
+    if (code && code.kind === kind && code.seconds == null && !info(c, i).follows) delete e.pause; else e.pause = kind;
+  });
+}
+function setSeconds(c, i, v) {
+  change(() => { const e = target(c, i); if (v == null || isNaN(v)) delete e.seconds; else e.seconds = Math.max(0, Math.round(v * 100) / 100); });
+}
+function detach(keys) {
+  change(() => { for (const k of keys) { const {c, i} = byKey[k]; const x = info(S.clips[c], i); if (!x.own) T.steps[k] = {expect: x.r.fingerprint, ...pick(fields(S.clips[c], i))}; } });
+}
+function rejoin(keys) { change(() => { for (const k of keys) delete T.steps[k]; }); }
+function resetToCode(keys) {
+  change(() => { for (const k of keys) { const {c, i} = byKey[k]; const x = info(S.clips[c], i); if (x.group) T.steps[k] = {expect: x.r.fingerprint}; else delete T.steps[k]; } });
+}
+function groupAs(keys, name) {
+  name = (name || "").trim();
+  if (!name) return status("Give the group a name first.", "err");
+  change(() => {
+    const lead = keys.includes(curKey()) ? curKey() : keys[0];
+    const {c, i} = byKey[lead];
+    const start = pick(fields(S.clips[c], i));
+    for (const g of Object.values(T.groups)) for (const k of keys) delete g.members[k];
+    for (const k of keys) delete T.steps[k];
+    const g = T.groups[name] ||= {members: {}, ...start};
+    for (const k of keys) { const {c, i} = byKey[k]; g.members[k] = steps(S.clips[c])[i].fingerprint; }
+  });
+  checked.clear();
+}
+function ungroupNamed(name) {
+  change(() => {
+    const g = T.groups[name];
+    for (const k of Object.keys(g.members)) { if (!T.steps[k] && byKey[k]) T.steps[k] = {expect: g.members[k], ...pick(g)}; }
+    delete T.groups[name];
+  });
+}
+function removeMember(name, k) {
+  change(() => { const g = T.groups[name]; if (!T.steps[k] && byKey[k]) T.steps[k] = {expect: g.members[k], ...pick(g)}; delete g.members[k]; });
+}
+function ungroupAuto(c, aid) {
+  change(() => { for (const i of autoMembers(c)[aid] || []) { const x = info(c, i); if (!x.own && x.follows) T.steps[x.r.key] = {expect: x.r.fingerprint, ...pick(fields(c, i))}; } });
+}
+function renameNamed(old, name) {
+  name = name.trim();
+  if (!name || name === old || T.groups[name]) return;
+  change(() => { T.groups[name] = T.groups[old]; delete T.groups[old]; });
+}
+function renameAuto(aid, name) { change(() => { const e = T.auto[aid] ||= {}; if (name.trim()) e.name = name.trim(); else delete e.name; }); }
+function setGroupField(entry, f, v) {
+  change(() => {
+    if (f === "speed") { if (!(v > 0) || Math.abs(v - 1) < 1e-9) delete entry.speed; else entry.speed = r3(v); }
+    else if (f === "pause") { delete entry.seconds; if (v) entry.pause = v; else delete entry.pause; }
+    else if (f === "seconds") { if (v == null || isNaN(v)) delete entry.seconds; else entry.seconds = Math.max(0, v); }
+  });
+}
+function setDefault(k, v) {
+  change(() => { if (v == null || isNaN(v)) delete T.defaults[k]; else T.defaults[k] = r3(v); });
+}
+function doUndo() { if (!undoStack.length) return; redoStack.push(canon(T)); T = JSON.parse(undoStack.pop()); afterChange(); }
+function doRedo() { if (!redoStack.length) return; undoStack.push(canon(T)); T = JSON.parse(redoStack.pop()); afterChange(); }
+
+// ------------------------------------------------------------------ load, preview, save, jobs
+
+async function load(file, keepWorking) {
+  const st = await api("/api/state?file=" + encodeURIComponent(file));
+  const same = S && S.file === st.file;
+  const keep = keepWorking && same && dirty();
+  S = st;
+  if (!keep) { T = clone(S.timing); undoStack = []; redoStack = []; }
+  saved = canon(S.timing);
+  byKey = {};
+  S.clips.forEach((c, ci2) => steps(c).forEach((s, i) => byKey[s.key] = {c: ci2, i}));
+  if (!same) { ci = Math.max(0, S.clips.findIndex(c => c.record)); si = 0; checked.clear(); }
+  ci = Math.min(ci, S.clips.length - 1);
+  si = Math.min(si, Math.max(0, steps().length - 1));
+  $("file").innerHTML = S.files.map(f => `<option ${f === S.file ? "selected" : ""}>${esc(f)}</option>`).join("");
+  history.replaceState(null, "", "?file=" + encodeURIComponent(S.file));
+  await refreshPreview();
+  setVideo();
+}
+let pvTimer = null, pvSeq = 0;
+function schedulePreview() { clearTimeout(pvTimer); pvTimer = setTimeout(refreshPreview, 40); }
+async function refreshPreview() {
+  const seq = ++pvSeq;
+  try {
+    const res = await api("/api/preview", {file: S.file, timing: T});
+    if (seq !== pvSeq) return;
+    P = res;
+  } catch (e) { status("Preview failed: " + e.message, "err"); }
+  // Keep the picture where it was: the same step, the same fraction of the way through it.
+  const anchor = segs.length && mode === "edited" ? anchorOf(currentTime()) : null;
+  buildSegs();
+  if (anchor && segs.length) {
+    const [a, b] = stepRange(anchor.i);
+    const t = a + anchor.frac * (b - a);
+    if (playing) { clockT = t; clockWall = performance.now(); curSeg = null; } else seek(t);
+  }
+  renderAll();
+}
+function anchorOf(t) {
+  const s = segAt(t);
+  if (!s) return null;
+  const [a, b] = stepRange(s.i);
+  return {i: s.i, frac: b > a ? Math.min(1, Math.max(0, (t - a) / (b - a))) : 0};
+}
+function withWhy(t) {
+  const before = JSON.parse(saved || "{}");
+  const why = ($("why").value.trim() || "set on the tuning page") + ` (${new Date().toISOString().slice(0, 10)})`;
+  const out = clone(t);
+  for (const sec of ["steps", "groups", "auto"]) for (const [k, e] of Object.entries(out[sec] || {})) {
+    const old = (before[sec] || {})[k];
+    if (canon(pick(e)) !== canon(pick(old || {})) || (sec === "groups" && canon(e.members) !== canon((old || {}).members))) e.why = why;
+  }
+  if (canon(out.defaults) !== canon(before.defaults || {}) && Object.keys(out.defaults).length) out.defaults.why = why;
+  return out;
+}
+async function save() {
+  if (!dirty()) { status("Nothing to save."); return true; }
+  try {
+    const res = await api("/api/save", {file: S.file, timing: withWhy(T)});
+    S.timing = res.timing; T = clone(res.timing); saved = canon(res.timing);
+    $("why").value = "";
+    status(`Saved ${S.timing_path}.`, "ok");
+    renderHeader(); schedulePreview();
+    return true;
+  } catch (e) { status("Save failed: " + e.message, "err"); return false; }
+}
+async function startJobs(body, label) {
+  if (dirty() && !(await save())) return;
+  try {
+    await api("/api/render", {file: S.file, ...body});
+    status(label + ": queued.");
+    pollJobs();
+  } catch (e) { status(e.message, "err"); }
+}
+async function pollJobs() {
+  if (polling) return;
+  polling = true;
+  try {
+    for (;;) {
+      const {jobs} = await api("/api/jobs");
+      const mine = jobs.filter(j => j.file === S.file);
+      const active = mine.filter(j => j.state === "queued" || j.state === "running");
+      const fresh = mine.filter(j => (j.state === "done" || j.state === "failed") && !jobsSeen.has(j.id));
+      fresh.forEach(j => jobsSeen.add(j.id));
+      const name = j => j.what + (j.scene ? " " + j.scene : "");
+      if (active.length) status(active.map(j => `${j.state}: ${name(j)}`).join("   ") + "   (this takes 15-40 s a clip)");
+      if (fresh.length) {
+        const failed = fresh.filter(j => j.state === "failed");
+        const msg = fresh.map(j => `${name(j)}: ${j.state}`).join("; ");
+        const probs = fresh.flatMap(j => j.log.split("\n").filter(l => /^(LAYOUT|PACING|TIMING|WARNING)/.test(l)));
+        await load(S.file, true);
+        status(msg + (probs.length ? `\n${probs.length} audit line(s): see Issues.` : "") + (failed.length ? "\n" + failed.map(j => j.log).join("\n") : ""), failed.length ? "err" : "ok");
+      }
+      if (!active.length) break;
+      await new Promise(r => setTimeout(r, 1200));
+    }
+  } finally { polling = false; }
+}
+
+// ------------------------------------------------------------------ player
+
+// The clip as segments: each maps a stretch of the edited timeline (e0-e1) onto a stretch of the
+// rendered video (o0-o1). Animations map onto their frames; a pause maps onto the render's pause,
+// whose frames are all the same picture, so playing them slower or faster stretches the pause
+// with no seek and no restart. Only a pause the render doesn't have (o0 = o1) stops the video.
+function buildSegs() {
+  const c = clip();
+  segs = []; dur = 0;
+  if (!c || !c.record) return;
+  const r = c.record, p = P[c.scene];
+  const edited = mode === "edited" && p;
+  const add = (type, i, kind, o0, o1, e0, e1) => { if (e1 > e0 + 1e-9 || o1 > o0 + 1e-9) segs.push({type, i, kind, o0, o1, e0, e1}); };
+  const first = r.steps[0], firstE = edited ? p.steps[0] : first;
+  if (first) add("hold", 0, "wait", 0, first.start, 0, firstE.start);
+  r.steps.forEach((rs, i) => {
+    const ps = edited ? p.steps[i] : null;
+    const o0 = rs.start, o1 = rs.start + rs.anim;
+    const e0 = ps ? ps.start : o0, e1 = e0 + (ps ? ps.anim : rs.anim);
+    add("anim", i, null, o0, o1, e0, e1);
+    const op = rs.pause ? rs.pause.dur : 0;
+    const pk = ps ? ps.pause : rs.pause;
+    const ep = pk ? pk.dur : 0;
+    add("hold", i, pk ? pk.kind : (rs.pause ? rs.pause.kind : "none"), o1, o1 + op, e1, e1 + ep);
+    const ox = rs.extra.reduce((a, x) => a + x.dur, 0), ex = ps ? ps.extra : ox;
+    add("hold", i, "wait", o1 + op, o1 + op + ox, e1 + ep, e1 + ep + ex);
+  });
+  dur = edited ? p.duration : r.duration;
+  drawTimeline();
+}
+function segAt(t) {
+  for (const s of segs) if (t < s.e1 && s.e1 > s.e0) return s;
+  return segs[segs.length - 1];
+}
+// Where in the video the edited time t is, and how fast to play there (null: hold still).
+function videoAt(s, t) {
+  const olen = s.o1 - s.o0, elen = s.e1 - s.e0;
+  if (olen < 1e-6) return {time: Math.max(0, s.o0 - 0.5 / rec().fps), rate: null};
+  return {time: s.o0 + (t - s.e0) * olen / elen, rate: olen / elen};
+}
+function stepRange(i) {
+  const mine = segs.filter(s => s.i === i);
+  if (!mine.length) return [0, 0];
+  return [mine[0].e0, mine[mine.length - 1].e1];
+}
+function loopRange() {
+  const n = steps().length;
+  return [stepRange(Math.max(0, si - 2))[0], stepRange(Math.min(n - 1, si + 2))[1]];
+}
+function currentTime() {
+  if (mode === "original") return video.currentTime;
+  return playing ? clockT + (performance.now() - clockWall) / 1000 : clockT;
+}
+function clampRate(r) { return Math.min(16, Math.max(0.0625, r)); }
+function showAt(t) {
+  const s = segAt(t);
+  if (!s) return;
+  if (mode === "original") { video.currentTime = t; return; }
+  video.currentTime = videoAt(s, t).time + 0.001;
+}
+function seek(t) {
+  t = Math.max(0, Math.min(dur, t));
+  if (mode === "original") { video.currentTime = t; } else { clockT = t; clockWall = performance.now(); curSeg = null; if (!playing) showAt(t); }
+  updatePlayhead(t);
+}
+function seekToStep(i, quiet) {
+  if (!segs.length) return;
+  seek(stepRange(i)[0]);
+  if (!quiet) video.pause();
+}
+function play() {
+  if (!segs.length) return;
+  let t = currentTime();
+  if (loopOn) { const [a, b] = loopRange(); if (t < a || t >= b - 1e-3) t = a; }
+  else if (t >= dur - 1e-3) t = 0;
+  playing = true; curSeg = null;
+  if (mode === "original") { video.playbackRate = 1; video.currentTime = t; video.play().catch(() => {}); }
+  else { clockT = t; clockWall = performance.now(); }
+  $("play").textContent = "Pause";
+  schedule();
+}
+// The next tick: on the next animation frame, or after 33 ms if frames don't come (a hidden pane
+// or background tab runs no animation frames). Whichever comes first runs; the other is dropped.
+let tickGen = 0;
+function schedule() {
+  const g = ++tickGen;
+  const go = () => { if (g === tickGen) tick(); };
+  requestAnimationFrame(go);
+  setTimeout(go, 33);
+}
+function stop() {
+  if (mode === "edited") clockT = currentTime();
+  playing = false; video.pause(); $("play").textContent = "Play";
+}
+function tick() {
+  if (!playing) return;
+  let t = currentTime();
+  if (loopOn) {
+    const [a, b] = loopRange();
+    if (t >= b) { t = a; if (mode === "original") video.currentTime = a; else { clockT = a; clockWall = performance.now(); curSeg = null; } }
+  }
+  if (t >= dur - 1e-4 || (mode === "original" && video.ended)) { seek(dur); stop(); return; }
+  if (mode === "edited") {
+    const s = segAt(t);
+    const at = videoAt(s, t);
+    if (at.rate == null) {                               // a pause the render doesn't have: hold still
+      if (curSeg !== s) { curSeg = s; video.pause(); if (Math.abs(video.currentTime - at.time) > 0.04) video.currentTime = at.time; }
+    } else if (at.rate > 16) {                           // a long pause cut to nearly nothing: jump over it
+      if (curSeg !== s) { curSeg = s; video.currentTime = s.o1; if (video.paused) video.play().catch(() => {}); }
+    } else {
+      const err = video.currentTime - at.time;            // > 0: the video is ahead of the edited clock
+      if (curSeg !== s) {
+        curSeg = s;
+        if (Math.abs(err) > 0.1) video.currentTime = at.time;
+        if (video.paused) video.play().catch(() => {});
+      } else if (Math.abs(err) > 0.5) video.currentTime = at.time;
+      // Small drift (starting playback takes a moment) is caught up by playing a little faster.
+      video.playbackRate = clampRate(at.rate * Math.min(2, Math.max(0.5, 1 - err / 0.4)));
+    }
+  }
+  updatePlayhead(t);
+  schedule();
+}
+function updatePlayhead(t) {
+  $("playhead").style.left = (dur ? 100 * t / dur : 0) + "%";
+  const r = rec();
+  $("clock").textContent = `${fmt(t)} / ${fmt(dur)}` + (mode === "edited" && r && Math.abs(dur - r.duration) > 0.05 ? `  (as rendered ${fmt(r.duration)})` : "");
+  const s = segAt(t);
+  const i = s ? s.i : -1;
+  if (i !== nowStep) {
+    // While playing, the table follows the playing step, unless you've scrolled away from it.
+    const before = nowMarker();
+    const follow = playing && (!before || onScreen(before, true));
+    nowStep = i;
+    document.querySelectorAll("tr.step.now, details.stage.now").forEach(e => e.classList.remove("now"));
+    const row = document.querySelector(`tr.step[data-i="${i}"]`);
+    if (row) { row.classList.add("now"); row.closest("details.stage")?.classList.add("now"); }
+    const m = nowMarker();
+    if (follow && m && !onScreen(m)) m.scrollIntoView({block: "center", behavior: "smooth"});
+  }
+}
+// What shows the playing step in the table: its row, or its stage's heading if the stage is collapsed.
+function nowMarker() {
+  const row = document.querySelector("tr.step.now");
+  const stage = row?.closest("details.stage");
+  return stage && !stage.open ? stage.querySelector("summary") : row;
+}
+// Visible below the sticky header, player and tabs, and above the bottom of the window: wholly, or
+// with partly, any of it (a row pushed half off by an opened detail panel is still being followed).
+function onScreen(el, partly = false) {
+  const r = el.getBoundingClientRect();
+  const top = parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--below-tabs")) || 0;
+  if (!r.height) return false;
+  return partly ? r.bottom > top && r.top < innerHeight : r.top >= top - 1 && r.bottom <= innerHeight + 1;
+}
+function drawTimeline() {
+  const c = clip();
+  const stageOf = i => steps(c)[i]?.stage;
+  let alt = false, last = null;
+  $("segs").innerHTML = segs.map(s => {
+    if (s.type === "anim" && stageOf(s.i) !== last) { alt = !alt; last = stageOf(s.i); }
+    const cls = s.type === "anim" ? "anim" + (alt ? " alt" : "") : "k-" + s.kind;
+    const r = steps(c)[s.i];
+    const title = s.type === "anim" ? `${r.key}: ${r.fingerprint} (${(s.e1 - s.e0).toFixed(2)} s)` : `${r.key}: ${s.kind} pause ${(s.e1 - s.e0).toFixed(2)} s`;
+    return `<div class="seg ${cls} ${s.i === si ? "sel" : ""}" style="left:${100 * s.e0 / dur}%;width:${100 * (s.e1 - s.e0) / dur}%" title="${esc(title)}"></div>`;
+  }).join("");
+}
+function setVideo() {
+  const c = clip();
+  stop();
+  if (c && c.video) { if (!video.src.endsWith(c.video)) video.src = c.video; }
+  else video.removeAttribute("src");
+  buildSegs(); renderAll();
+  video.onloadeddata = () => seekToStep(si, true);
+  if (video.readyState >= 2) seekToStep(si, true);
+}
+function selectStep(i, opts = {}) {
+  const n = steps().length;
+  if (!n) return;
+  si = Math.max(0, Math.min(n - 1, i));
+  if (!opts.keepPlaying) { stop(); seekToStep(si, true); }
+  drawTimeline(); renderTab();
+  const row = document.querySelector(`tr.step[data-i="${si}"]`);
+  if (row && opts.scroll !== false) row.scrollIntoView({block: "start"});
+}
+const curKey = () => steps()[si]?.key;
+
+// ------------------------------------------------------------------ rendering
+
+function renderAll() { renderHeader(); renderStale(); renderTab(); }
+function renderHeader() {
+  $("clips").innerHTML = S.clips.map((c, k) => {
+    const p = P[c.scene];
+    const dotc = c.stale.length ? "stale" : (p && p.differs ? "edited" : "");
+    const title = c.stale.length ? "Out of date: " + c.stale.join("; ") : (p && p.differs ? "Edited: differs from the render" : "Up to date");
+    return `<button class="${k === ci ? "on" : ""}" data-clip="${k}" title="${esc(c.scene + ". " + title)}">${k + 1}. ${esc(clipTitle(c.scene))}${dotc ? `<span class="dot ${dotc}"></span>` : ""}</button>`;
+  }).join(" ");
+  $("save").classList.toggle("dirty", !!dirty());
+  $("save").textContent = dirty() ? "Save*" : "Save";
+  $("undo").disabled = !undoStack.length; $("redo").disabled = !redoStack.length;
+  $("render").disabled = !clip();
+}
+function clipTitle(scene) {
+  const w = scene.replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(" ");
+  return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(" ");
+}
+function renderStale() {
+  const c = clip(), p = c && P[c.scene];
+  const bits = [];
+  if (c && !c.record) bits.push(`<span class="warn" title="Rendered before the tuning page existed, or never">Not rendered yet: press Render clip.</span>`);
+  else if (c && c.stale.length) bits.push(`<span class="warn" title="${esc(c.stale.join("; ") + ". The preview shows the old render.")}">Out of date (${esc(c.stale.join("; ").replace(/ since the render/g, ""))}): render it.</span>`);
+  if (p && p.differs) bits.push(`<span style="color:var(--own)" title="The preview shows your changes; the video file doesn't have them until you render.">Edited, not rendered.</span>`);
+  $("stalebar").innerHTML = bits.join(" &middot; ");
+}
+function renderTab() {
+  const c = clip();
+  const p = c && P[c.scene];
+  const live = p ? p.steps.reduce((a, s) => a + s.problems.length, 0) + p.orphans.length : 0;
+  const layout = c && c.record ? c.record.problems.filter(x => x.type === "LAYOUT").length : 0;
+  const openNotes = S.notes.filter(n => n.status === "open").length;
+  const tabs = [["steps", "Steps"], ["groups", "Groups"], ["defaults", "Defaults"], ["text", "Text"],
+                ["notes", "Notes", openNotes], ["issues", "Issues", live + layout + (c && c.stale.length ? 1 : 0)], ["help", "Help"]];
+  $("tabs").innerHTML = tabs.map(([k, l, n]) => `<button data-tab="${k}" class="${tab === k ? "on" : ""}">${l}${n ? `<span class="count">${n}</span>` : ""}</button>`).join("");
+  const body = {steps: tabSteps, groups: tabGroups, defaults: tabDefaults, text: tabText, notes: tabNotes, issues: tabIssues,
+                help: () => `<div class="help">${$("help").innerHTML}</div>`}[tab]();
+  const tb = $("tabbody");
+  const y = window.scrollY;
+  // Keep what is being typed (a note, a text edit) across the redraw.
+  const keep = [...tb.querySelectorAll("textarea, input[type=text], input:not([type])")].map(el => [fieldKey(el), el.value, el === document.activeElement]);
+  tb.innerHTML = body;
+  for (const [key, value, focused] of keep) {
+    const el = key && tb.querySelector(key);
+    if (el && el.value !== value) el.value = value;
+    if (el && focused) el.focus();
+  }
+  tb.querySelectorAll("textarea[data-tfield]").forEach(markField);
+  window.scrollTo(0, y);
+}
+// A text field whose typing isn't in the code (not applied yet, or undone after a failed render).
+function markField(el) {
+  const [t, k] = el.dataset.tfield.split("|");
+  const f = clip().texts[t]?.fields[k];
+  const off = !!f && el.value !== f.value;
+  el.classList.toggle("unapplied", off);
+  el.title = off ? `Not in the code: it still says ${f.value}` : "";
+}
+document.addEventListener("input", e => { if (e.target.dataset?.tfield) markField(e.target); });
+function fieldKey(el) {
+  if (el.id) return "#" + el.id;
+  for (const a of ["tfield", "renameNamed", "renameAuto"]) if (el.dataset[a] != null) return `[data-${a.replace(/[A-Z]/g, m => "-" + m.toLowerCase())}="${CSS.escape(el.dataset[a])}"]`;
+  return null;
+}
+
+function kindSelect(cur, codeKind, attrs) {
+  const opts = [...KINDS];
+  if (cur && !opts.includes(cur)) opts.push(cur);
+  return `<select ${attrs}>` + (cur ? "" : `<option value="" selected>(no pause)</option>`) +
+    opts.map(k => `<option value="${k}" ${k === cur ? "selected" : ""} ${KINDS.includes(k) ? "" : "disabled"}>${k}${k === codeKind ? " (code)" : ""}</option>`).join("") + "</select>";
+}
+
+function tabSteps() {
+  const c = clip();
+  if (!c || !c.record) return `<p class="muted">This clip has no step record yet: render it.</p>`;
+  const p = P[c.scene];
+  if (!p) return `<p class="muted">Loading the preview...</p>`;
+  let html = "";
+  if (checked.size) {
+    const names = Object.keys(T.groups);
+    html += `<div class="selbar"><b>${checked.size} selected</b>
+      <div class="row"><input id="gname" placeholder="new group name, e.g. letter change" style="width:16em"><button data-act="group-new">Group them</button>
+      ${names.length ? `<select id="gadd">${names.map(n => `<option>${esc(n)}</option>`).join("")}</select><button data-act="group-add">Add to group</button>` : ""}
+      <button data-act="sel-detach">Detach</button><button data-act="sel-rejoin">Rejoin groups</button><button data-act="sel-reset">Reset to code</button>
+      <button data-act="sel-clear">Clear selection</button></div></div>`;
+  }
+  const stagesSeen = [];
+  steps(c).forEach(s => { if (!stagesSeen.includes(s.stage)) stagesSeen.push(s.stage); });
+  for (const stage of stagesSeen) {
+    const idx = steps(c).map((s, i) => i).filter(i => steps(c)[i].stage === stage);
+    const t0 = stepRange(idx[0])[0], t1 = idx.map(i => stepRange(i)[1]).reduce((a, b) => Math.max(a, b), 0);
+    const ck = c.scene + "/" + stage;
+    html += `<details class="stage ${idx.includes(nowStep) ? "now" : ""}" data-stage="${esc(ck)}" ${collapsed.has(ck) ? "" : "open"}><summary>${esc(stage)} <span class="muted">${fmt(t0)} to ${fmt(t1)}, ${idx.length} step${idx.length > 1 ? "s" : ""}</span></summary>
+      <table><colgroup><col class="c-check"><col class="c-n"><col class="c-at"><col><col class="c-speed"><col class="c-pause"><col class="c-sec"><col class="c-group"><col class="c-flags"></colgroup>
+      <thead><tr><th></th><th>#</th><th>at</th><th>animation</th><th>speed</th><th>pause</th><th>s</th><th>group</th><th></th></tr></thead><tbody>`;
+    for (const i of idx) html += stepRow(c, i);
+    html += `</tbody></table></details>`;
+  }
+  return html;
+}
+function stepRow(c, i) {
+  const r = steps(c)[i], ps = P[c.scene].steps[i], x = info(c, i);
+  const fl = ps.fields;
+  const srcOf = f => (f.some(k => k in fl) ? ps.source : "code");
+  const spSrc = srcOf(["speed"]), paSrc = srcOf(["pause", "seconds"]);
+  const pk = ps.pause;
+  const code = r.code_pause ? r.code_pause.kind : null;
+  let chip = "";
+  if (x.follows) chip = `<span class="chip ${x.follows.type}" title="${esc((x.follows.type === "auto" ? "Automatic group (same line of code): " : "Named group: ") + x.follows.name)}">${esc(x.follows.name)}${x.follows.members ? ` (${x.follows.members.length})` : ""}</span>`;
+  else if (x.detached) chip = `<span class="chip detached" title="Detached: tuned on its own">detached</span>`;
+  const probs = [...ps.problems.map(q => q[0] + ": " + q[1]), ...(c.record.problems || []).filter(q => q.type === "LAYOUT" && q.key === r.key).map(q => "LAYOUT: " + q.msg)];
+  const notes = S.notes.filter(n => n.key === r.key && n.status === "open").length;
+  const unitsTxt = pk && pk.units != null ? ` <span class="units" title="words and maths symbols it allows reading time for">${pk.units}w</span>` : "";
+  let row = `<tr class="step ${i === si ? "sel" : ""} ${i === nowStep ? "now" : ""}" data-i="${i}">
+    <td><input type="checkbox" data-check="${esc(r.key)}" ${checked.has(r.key) ? "checked" : ""}></td>
+    <td>${r.n}</td><td class="mono">${fmt(stepRange(i)[0])}</td>
+    <td><span class="fp mono" title="${esc(r.fingerprint)}">${esc(r.fingerprint)}</span>${r.moves ? ` <span class="chip moves" title="Moves something already on screen: needs a pause after it">moves</span>` : ""}</td>
+    <td class="src-${spSrc}"><input type="number" step="0.05" min="0.05" value="${r3(ps.speed)}" data-speed="${i}" title="1.5 = 1.5x faster. Source: ${spSrc}"></td>
+    <td class="src-${paSrc}">${kindSelect(pk ? pk.kind : null, code, `data-pause="${i}" title="Code: ${esc(code || "no pause")}. Source: ${paSrc}"`)}${unitsTxt}</td>
+    <td class="src-${paSrc}"><input type="number" step="0.1" min="0" value="${pk ? (Math.round(pk.seconds * 100) / 100) : ""}" data-seconds="${i}" placeholder="-" title="Pause seconds${"seconds" in fl ? " (set: clear the box to go back to the kind's length)" : " (from the kind)"}"></td>
+    <td>${chip}</td>
+    <td>${probs.length ? `<span class="badge prob" title="${esc(probs.join("\n"))}">${probs.length}</span>` : ""}${notes ? ` <span class="badge note" title="open notes">${notes}</span>` : ""}</td></tr>`;
+  if (i === si) row += `<tr class="detail"><td colspan="9">${stepDetail(c, i, probs)}</td></tr>`;
+  return row;
+}
+function stepDetail(c, i, probs) {
+  const r = steps(c)[i], ps = P[c.scene].steps[i], x = info(c, i);
+  const site = r.site || {};
+  const texts = r.new_texts.map(t => [t, c.record.texts[t]]).filter(([, t]) => t && t.text);
+  const cp = r.code_pause;
+  let h = `<div class="row"><span class="muted">Key</span> <code>${esc(r.key)}</code></div>
+    <div class="row"><span class="muted">Code</span> <code>${esc((site.func || "").split(".").pop())}, line ${esc(site.line)}: ${esc(site.code)}</code></div>
+    <div class="row"><span class="muted">In the code</span> ${cp ? `pause("${esc(cp.kind)}"${cp.seconds != null ? ", " + cp.seconds : ""}${cp.kind === "wait" ? ", " + cp.wait + " script s" : ""})` : "no pause"}, speed 1, animation ${r3(r.base)} script s x pace ${r3(P[c.scene].consts.pace)}</div>`;
+  if (x.follows) {
+    h += `<div class="row">Follows ${x.follows.type === "auto" ? "automatic" : "named"} group <b>${esc(x.follows.name)}</b>: editing this row edits the group.
+      <button data-act="detach" title="Tune this step on its own (D)">Detach this step</button></div>`;
+  } else if (x.detached) {
+    h += `<div class="row">Detached from <b>${esc(x.group.name)}</b>: tuned on its own. <button data-act="rejoin">Rejoin the group</button></div>`;
+  }
+  h += `<div class="row"><button data-act="reset" title="Back to what the code says">Reset to code</button>`;
+  if (x.follows && x.follows.type === "auto") h += `<button data-act="ungroup-auto">Ungroup all ${x.follows.members.length}</button>`;
+  h += `</div>`;
+  if (texts.length) {
+    h += `<div class="row"><span class="muted">New text</span></div>` + texts.map(([tid, t]) =>
+      `<div class="row"><code>${esc(t.text)}</code> ${c.texts[tid] && c.texts[tid].editable ? `<a class="link" data-edit-text="${tid}">edit</a>` : `<span class="muted">(made in code${c.texts[tid] && c.texts[tid].line ? ", line " + c.texts[tid].line : ""})</span>`}</div>`).join("");
+  }
+  if (probs.length) h += `<div class="row warn">${probs.map(esc).join("<br>")}</div>`;
+  const notes = S.notes.filter(n => n.key === r.key);
+  h += notes.map(noteHtml).join("");
+  h += `<div class="row" style="margin-top:6px"><textarea id="newnote" placeholder="A note for Claude about this moment (N)"></textarea></div><div class="row"><button data-act="note">Add note</button></div>`;
+  return h;
+}
+function noteHtml(n) {
+  return `<div class="note ${n.status}"><div class="meta">#${n.id} ${esc(n.created)} &middot; ${esc(n.kind)} &middot; <a class="link" data-goto="${esc(n.key || "")}">${esc(n.key || n.scene || "")}</a> &middot; <b>${esc(n.status)}</b>
+    ${n.status === "open" ? `<a class="link" data-note-done="${n.id}">mark done</a>` : `<a class="link" data-note-open="${n.id}">reopen</a>`} &middot; <a class="link" data-note-del="${n.id}">delete</a></div>
+    <div>${esc(n.text)}</div>${n.reply ? `<div class="reply"><b>Claude:</b> ${esc(n.reply)}</div>` : ""}</div>`;
+}
+
+function groupFieldsHtml(entry, ref) {
+  return `speed <input type="number" step="0.05" min="0.05" value="${entry.speed ?? ""}" placeholder="code" data-gfield="speed" data-gref="${esc(ref)}">
+    pause ${kindSelect(entry.pause || "", null, `data-gfield="pause" data-gref="${esc(ref)}"`).replace('<option value="" selected>(no pause)</option>', '<option value="">(code)</option>')}
+    seconds <input type="number" step="0.1" min="0" value="${entry.seconds ?? ""}" placeholder="kind" data-gfield="seconds" data-gref="${esc(ref)}">`;
+}
+function tabGroups() {
+  let h = `<div class="row"><label><input type="checkbox" id="autoon" ${autoOn() ? "checked" : ""}> Automatic groups</label>
+    <span class="muted">Steps one line of code plays in a clip (a loop, or a helper used more than once). Off: they don't apply, and their settings are kept for when you turn them back on.</span></div>`;
+  const named = Object.entries(T.groups);
+  h += `<h4>Named groups</h4>` + (named.length ? "" : `<p class="muted">None yet. Tick steps in the Steps tab, then "Group them".</p>`);
+  for (const [name, g] of named) {
+    const mem = Object.keys(g.members);
+    h += `<div class="box"><div class="row"><input value="${esc(name)}" data-rename-named="${esc(name)}" style="width:14em"> <span class="muted">${mem.length} step${mem.length === 1 ? "" : "s"}</span>
+      <button data-ungroup-named="${esc(name)}" title="Delete the group; members keep its values as their own">Ungroup</button></div>
+      <div class="row">${groupFieldsHtml(g, "named:" + name)}</div>
+      <div class="row">${mem.map(k => `<span class="chip named"><a class="link" data-goto="${esc(k)}">${esc(k)}</a> <a class="link" title="remove from group" data-remove-member="${esc(name)}|${esc(k)}">&times;</a></span>`).join(" ")}</div></div>`;
+  }
+  h += `<h4>Automatic groups${autoOn() ? "" : " (off)"}</h4>`;
+  S.clips.forEach((c, k) => {
+    if (!c.record) return;
+    const groups = Object.entries(autoMembers(c)).filter(([, m]) => m.length >= 2);
+    if (!groups.length) return;
+    h += `<div class="muted" style="margin-top:8px">${k + 1}. ${esc(clipTitle(c.scene))}</div>`;
+    for (const [aid, idx] of groups) {
+      const e = T.auto[aid] || {};
+      const following = idx.filter(i => !info(c, i).own && !info(c, i).named).length;
+      h += `<div class="box"><div class="row"><input value="${esc(autoName(c, aid))}" data-rename-auto="${esc(aid)}" style="width:22em" title="${esc(aid)}">
+        <span class="muted">${idx.length} steps, ${following} following</span>
+        <button data-ungroup-auto="${k}|${esc(aid)}" title="Detach every member; each keeps its values">Ungroup</button></div>
+        <div class="row">${groupFieldsHtml(e, "auto:" + aid)}</div>
+        <div class="row">${idx.map(i => { const x = info(c, i); return `<span class="chip ${x.own || x.named ? "detached" : "auto"}"><a class="link" data-goto="${esc(x.r.key)}">${esc(x.r.stage)}/${x.r.n}</a></span>`; }).join(" ")}</div></div>`;
+    }
+  });
+  return h;
+}
+function tabDefaults() {
+  const code = {...S.defaults, pace: (clip() && clip().record ? clip().record.code_pace : 2)};
+  const cur = (P[clip()?.scene] || {}).consts || code;
+  let h = `<p class="muted">This video's pause lengths and reading speed (timing.json "defaults"). They apply to every clip in ${esc(S.file)}; the code's defaults are in utils/pacing.py. The preview updates at once.</p><table><thead><tr><th>setting</th><th>code</th><th>this video</th><th></th></tr></thead><tbody>`;
+  for (const [k, label, unit] of DEFAULT_KEYS) {
+    const set = k in T.defaults;
+    h += `<tr><td>${esc(label)}<div class="units">${esc(unit)}</div></td><td class="mono">${r3(code[k])}</td>
+      <td class="${set ? "src-step" : ""}"><input type="number" step="${k === "pace" ? 0.1 : 0.05}" min="0" value="${set ? T.defaults[k] : ""}" placeholder="${r3(code[k])}" data-default="${k}"></td>
+      <td>${set ? `<a class="link" data-default-reset="${k}">reset</a>` : ""}</td></tr>`;
+  }
+  return h + `</tbody></table><p class="muted">Now in use: ${Object.entries(cur).map(([k, v]) => `${k} ${r3(v)}`).join(", ")}</p>`;
+}
+function tabText() {
+  const c = clip();
+  if (!c || !c.record) return `<p class="muted">Render this clip first.</p>`;
+  const first = {};
+  steps(c).forEach((s, i) => s.new_texts.forEach(t => { if (!(t in first)) first[t] = i; }));
+  const ids = Object.keys(c.record.texts).filter(t => c.record.texts[t].text).sort((a, b) => (first[a] ?? 1e9) - (first[b] ?? 1e9));
+  let h = `<p class="muted">Edit the words and symbols on screen. The change is written into the scene code, the clip re-renders (about 20 s), and a note asks Claude to re-check the maths. Text that the code builds (numbers it computes, letters from a loop) can't be edited here: leave a note instead.</p>`;
+  if (c.stale.length) h += `<p class="warn">The code changed since this clip was rendered: render it before editing text.</p>`;
+  const seen = new Set();
+  for (const t of ids) {
+    const info2 = c.record.texts[t], tf = c.texts[t] || {};
+    const sig = info2.text + "|" + JSON.stringify(tf.fields || []);
+    if (seen.has(sig)) continue;
+    seen.add(sig);
+    const at = first[t] != null ? steps(c)[first[t]] : null;
+    h += `<div class="box" id="text-${t}"><div class="row"><code>${esc(info2.text)}</code></div>
+      <div class="row muted">${at ? `appears at <a class="link" data-goto="${esc(at.key)}">${esc(at.stage)}/${at.n}</a>` : "on screen from the start"}${tf.line ? `, code line ${tf.line}` : ""}, ${info2.class}</div>`;
+    if (tf.editable) {
+      h += tf.fields.map((f, k) => f.span ? `<div class="field"><textarea data-tfield="${t}|${k}" rows="${Math.min(4, 1 + Math.floor(f.value.length / 60))}">${esc(f.value)}</textarea></div>`
+                                          : `<div class="codefield mono" title="Built by the code: not editable here">${esc(f.code)}</div>`).join("");
+      h += `<div class="row"><button data-apply-text="${t}" ${c.stale.length ? "disabled" : ""}>Apply and re-render</button>
+            <button data-discard-text="${t}" title="Put the boxes back to what the code says">Discard typing</button></div>`;
+    } else {
+      h += `<div class="row muted">Made by the code${tf.line ? " (line " + tf.line + ")" : ""}: not editable here.</div>`;
+    }
+    h += `</div>`;
+  }
+  return h;
+}
+function tabNotes() {
+  const open = S.notes.filter(n => n.status === "open"), rest = S.notes.filter(n => n.status !== "open");
+  return `<p class="muted">Notes for Claude, saved in ${esc(S.notes_path)}. Claude works through the open ones next session and replies here. Add one from a step (select it in Steps, or press N).</p>
+    <h4>Open (${open.length})</h4>${open.map(noteHtml).join("") || `<p class="muted">None.</p>`}
+    <h4>Done and undone (${rest.length})</h4>${rest.map(noteHtml).join("") || `<p class="muted">None.</p>`}`;
+}
+function candidates(c, o) {
+  const parts = o.id.split("/");
+  const n = +parts[2], stage = parts[1];
+  return steps(c).map((s, i) => ({s, i, score: (s.fingerprint === o.expect ? 4 : 0) + (s.stage === stage ? 2 : 0) + 1 / (1 + Math.abs(s.n - n))}))
+    .filter(x => x.score >= 2 && x.s.key !== o.id).sort((a, b) => b.score - a.score).slice(0, 3);
+}
+function parseAid(a) {
+  // "<Scene>|<function>|<code>": the code may itself contain "|"
+  const i = a.indexOf("|"), j = a.indexOf("|", i + 1);
+  return {scene: a.slice(0, i), func: a.slice(i + 1, j), code: a.slice(j + 1)};
+}
+function similarity(a, b) {
+  // shared words, for finding the code an edited play() call became
+  const wa = new Set(a.split(/\W+/).filter(Boolean)), wb = new Set(b.split(/\W+/).filter(Boolean));
+  let n = 0; wa.forEach(w => { if (wb.has(w)) n++; });
+  return n / Math.max(1, Math.max(wa.size, wb.size));
+}
+function autoCandidates(c, o) {
+  const {func, code} = parseAid(o.id);
+  const members = autoMembers(c);
+  const ids = Object.keys(members).filter(a => a !== o.id && !T.auto[a] && members[a].length >= 2);
+  return ids.map(a => { const q = parseAid(a); return {a, score: (q.func === func ? 1 : 0) + 2 * similarity(q.code, code)}; })
+    .filter(x => x.score >= 1.5).sort((a, b) => b.score - a.score).slice(0, 3);
+}
+function tabIssues() {
+  const c = clip();
+  if (!c) return "";
+  const p = P[c.scene];
+  let h = "";
+  if (c.stale.length) h += `<div class="box warn">Out of date: ${esc(c.stale.join("; "))}. Render the clip.</div>`;
+  h += `<h4>Orphaned settings</h4><p class="muted">Settings in timing.json whose step changed or vanished when the code was edited. Reattach each to the step it was meant for, or delete it.</p>`;
+  const orphans = p ? p.orphans : [];
+  if (!orphans.length) h += `<p class="muted">None.</p>`;
+  orphans.forEach((o, k) => {
+    h += `<div class="box"><div>${esc(o.msg)}</div><div class="row mono">${esc(o.id)}</div><div class="row">`;
+    if (o.section === "auto") h += autoCandidates(c, o).map(x => `<button data-reattach="${k}|${esc(x.a)}">Reattach to ${esc(autoName(c, x.a))}</button>`).join("");
+    else h += candidates(c, o).map(x => `<button data-reattach="${k}|${esc(x.s.key)}" title="${esc(x.s.fingerprint)}">Reattach to ${esc(x.s.stage)}/${x.s.n}</button>`).join("");
+    h += `<button data-orphan-del="${k}">Delete</button></div></div>`;
+  });
+  const live = p ? p.steps.flatMap((s, i) => s.problems.map(q => ({i, key: s.key, type: q[0], msg: q[1]}))) : [];
+  h += `<h4>Pacing and timing, with your changes</h4>` + (live.length ? live.map(q => `<div class="row"><a class="link" data-goto="${esc(q.key)}">${esc(q.key)}</a> <b>${q.type}</b> ${esc(q.msg)}</div>`).join("") : `<p class="muted">None.</p>`);
+  const lay = (c.record ? c.record.problems : []).filter(q => q.type === "LAYOUT");
+  h += `<h4>Layout, at the last render</h4>` + (lay.length ? lay.map(q => `<div class="row">${q.key ? `<a class="link" data-goto="${esc(q.key)}">${esc(q.key)}</a>` : "end"} ${esc(q.msg)}</div>`).join("") : `<p class="muted">None.</p>`);
+  return h;
+}
+
+// ------------------------------------------------------------------ events
+
+function goto(key) {
+  const loc = byKey[key];
+  if (!loc) return;
+  if (loc.c !== ci) { ci = loc.c; si = loc.i; setVideo(); }
+  tab = "steps";
+  selectStep(loc.i);
+}
+function addNote() {
+  const ta = $("newnote");
+  const text = ta && ta.value.trim();
+  if (!text) return;
+  const r = steps()[si], ps = sim().steps[si];
+  S.notes.push({id: Math.max(0, ...S.notes.map(n => n.id || 0)) + 1, created: new Date().toISOString().slice(0, 16).replace("T", " "),
+    kind: "note", scene: clip().scene, key: r.key, fingerprint: r.fingerprint, at: r3(ps.start), text, status: "open", reply: ""});
+  saveNotes();
+}
+async function saveNotes() {
+  try { await api("/api/notes", {file: S.file, notes: S.notes}); status("Notes saved.", "ok"); } catch (e) { status("Notes not saved: " + e.message, "err"); }
+  renderTab();
+}
+function noteSet(id, fn) { const n = S.notes.find(n => n.id === id); if (n) { fn(n); saveNotes(); } }
+async function applyText(tid) {
+  const c = clip(), tf = c.texts[tid];
+  const edits = [];
+  tf.fields.forEach((f, k) => { if (!f.span) return; const ta = document.querySelector(`[data-tfield="${tid}|${k}"]`); if (ta && ta.value !== f.value) edits.push({span: f.span, old: f.value, new: ta.value}); });
+  if (!edits.length) return status("No change to apply.");
+  const first = steps(c).find(s => s.new_texts.includes(+tid));
+  try {
+    if (dirty()) await save();
+    await api("/api/text", {file: S.file, scene: c.scene, tid, key: first && first.key, at: first ? r3(sim(c).steps[byKey[first.key].i].start) : null, edits});
+    status("Text written into the scene code; re-rendering the clip.", "ok");
+    const st = await api("/api/state?file=" + encodeURIComponent(S.file));
+    S.notes = st.notes;
+    pollJobs();
+  } catch (e) { status("Text not changed: " + e.message, "err"); }
+}
+
+document.addEventListener("click", e => {
+  const t = e.target, d = t.dataset || {};
+  if (d.clip != null) { ci = +d.clip; si = 0; checked.clear(); setVideo(); return; }
+  if (d.tab) { tab = d.tab; renderTab(); return; }
+  if (d.goto != null && d.goto) { goto(d.goto); return; }
+  if (d.editText) { tab = "text"; renderTab(); const el = $("text-" + d.editText); if (el) el.scrollIntoView({block: "center"}); return; }
+  if (d.applyText) { applyText(d.applyText); return; }
+  if (d.discardText) {
+    clip().texts[d.discardText].fields.forEach((f, k) => {
+      const ta = document.querySelector(`[data-tfield="${d.discardText}|${k}"]`);
+      if (ta && f.span) { ta.value = f.value; markField(ta); }
+    });
+    return;
+  }
+  if (d.noteDone) return noteSet(+d.noteDone, n => n.status = "done");
+  if (d.noteOpen) return noteSet(+d.noteOpen, n => n.status = "open");
+  if (d.noteDel) { if (confirm("Delete this note?")) { S.notes = S.notes.filter(n => n.id !== +d.noteDel); saveNotes(); } return; }
+  if (d.ungroupNamed) return ungroupNamed(d.ungroupNamed);
+  if (d.removeMember) { const [g, k] = d.removeMember.split("|"); return removeMember(g, k); }
+  if (d.ungroupAuto) { const k = d.ungroupAuto.indexOf("|"); return ungroupAuto(S.clips[+d.ungroupAuto.slice(0, k)], d.ungroupAuto.slice(k + 1)); }
+  if (d.defaultReset) return setDefault(d.defaultReset, null);
+  if (d.reattach) {
+    const k = d.reattach.indexOf("|"), o = sim().orphans[+d.reattach.slice(0, k)], to = d.reattach.slice(k + 1);
+    return change(() => {
+      if (o.section === "steps") { const e = T.steps[o.id]; delete T.steps[o.id]; const loc = byKey[to]; T.steps[to] = {...e, expect: steps(S.clips[loc.c])[loc.i].fingerprint}; }
+      else if (o.section === "groups") { const g = T.groups[o.group]; delete g.members[o.id]; const loc = byKey[to]; g.members[to] = steps(S.clips[loc.c])[loc.i].fingerprint; }
+      else { T.auto[to] = T.auto[o.id]; delete T.auto[o.id]; }
+    });
+  }
+  if (d.orphanDel) {
+    const o = sim().orphans[+d.orphanDel];
+    return change(() => { if (o.section === "steps") delete T.steps[o.id]; else if (o.section === "groups") delete T.groups[o.group].members[o.id]; else delete T.auto[o.id]; });
+  }
+  const act = d.act;
+  if (act) {
+    const keys = [...checked];
+    if (act === "detach") return detach([curKey()]);
+    if (act === "rejoin") return rejoin([curKey()]);
+    if (act === "reset") return resetToCode([curKey()]);
+    if (act === "ungroup-auto") return ungroupAuto(clip(), autoId(clip(), steps()[si]));
+    if (act === "note") return addNote();
+    if (act === "group-new") return groupAs(keys, $("gname").value);
+    if (act === "group-add") return groupAs(keys, $("gadd").value);
+    if (act === "sel-detach") return detach(keys);
+    if (act === "sel-rejoin") return rejoin(keys);
+    if (act === "sel-reset") return resetToCode(keys);
+    if (act === "sel-clear") { checked.clear(); renderTab(); return; }
+  }
+  if (t.closest("input, select, textarea, button, a, summary")) return;
+  const row = t.closest("tr.step");
+  if (row) selectStep(+row.dataset.i, {scroll: false});
+});
+document.addEventListener("change", e => {
+  const t = e.target, d = t.dataset || {};
+  const v = t.value === "" ? null : parseFloat(t.value);
+  if (d.check) { t.checked ? checked.add(d.check) : checked.delete(d.check); renderTab(); return; }
+  if (d.speed != null) return setSpeed(clip(), +d.speed, v);
+  if (d.pause != null) return t.value && setPause(clip(), +d.pause, t.value);
+  if (d.seconds != null) return setSeconds(clip(), +d.seconds, v);
+  if (d.default) return setDefault(d.default, v);
+  if (d.renameNamed) return renameNamed(d.renameNamed, t.value);
+  if (d.renameAuto) return renameAuto(d.renameAuto, t.value);
+  if (d.gfield) {
+    const ref = d.gref, entry = ref.startsWith("named:") ? T.groups[ref.slice(6)] : (T.auto[ref.slice(5)] ||= {});
+    return setGroupField(entry, d.gfield, d.gfield === "pause" ? t.value : v);
+  }
+  if (t.id === "autoon") return change(() => { if (t.checked) delete T.auto_groups; else T.auto_groups = false; });
+  if (t.id === "file") return load(t.value);
+});
+document.addEventListener("toggle", e => {
+  const el = e.target;
+  if (el.classList && el.classList.contains("stage")) { el.open ? collapsed.delete(el.dataset.stage) : collapsed.add(el.dataset.stage); }
+}, true);
+
+$("timeline").addEventListener("click", e => {
+  const box = $("timeline").getBoundingClientRect();
+  const t = dur * (e.clientX - box.left) / box.width;
+  const s = segAt(t);
+  if (s) { si = s.i; drawTimeline(); renderTab(); }
+  seek(t);
+});
+$("play").onclick = () => playing ? stop() : play();
+$("prev").onclick = () => selectStep(si - 1);
+$("next").onclick = () => selectStep(si + 1);
+$("loop").onchange = e => { loopOn = e.target.checked; };
+$("m-edited").onclick = () => setMode("edited");
+$("m-original").onclick = () => setMode("original");
+function setMode(m) {
+  if (m === mode) return;
+  stop(); mode = m;
+  $("m-edited").classList.toggle("on", m === "edited"); $("m-original").classList.toggle("on", m === "original");
+  video.playbackRate = 1;
+  buildSegs(); seekToStep(si, true); renderTab();
+}
+$("undo").onclick = doUndo; $("redo").onclick = doRedo; $("save").onclick = save;
+$("render").onclick = () => startJobs({scenes: [clip().scene]}, "Render " + clip().scene);
+$("renderall").onclick = () => {
+  const out = S.clips.filter(c => c.stale.length || (P[c.scene] && P[c.scene].differs)).map(c => c.scene);
+  if (!out.length) return status("Every clip is up to date.");
+  startJobs({scenes: out}, "Render " + out.join(", "));
+};
+$("draft").onclick = () => startJobs({what: "draft"}, "Draft");
+
+document.addEventListener("keydown", e => {
+  const inField = e.target.matches && e.target.matches("input, textarea, select");
+  const mod = e.ctrlKey || e.metaKey;
+  if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); save(); return; }
+  if (inField) { if (e.key === "Escape") e.target.blur(); return; }
+  if (mod && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? doRedo() : doUndo(); return; }
+  if (mod && e.key.toLowerCase() === "y") { e.preventDefault(); doRedo(); return; }
+  if (mod || e.altKey || !S || !clip() || !clip().record) return;
+  const c = clip(), ps = sim() && sim().steps[si];
+  const k = e.key;
+  if (k === " ") { e.preventDefault(); playing ? stop() : play(); }
+  else if (k === "ArrowRight") { e.preventDefault(); selectStep(si + 1); }
+  else if (k === "ArrowLeft") { e.preventDefault(); selectStep(si - 1); }
+  else if (k === "]" || k === "[") { const sp = applied(c, si).speed ?? 1; setSpeed(c, si, r3(k === "]" ? sp * 1.1 : sp / 1.1)); }
+  else if (/^[1-5]$/.test(k)) setPause(c, si, KINDS[+k - 1]);
+  else if ((k === "=" || k === "+" || k === "-") && ps) {
+    const sec = applied(c, si).seconds ?? (ps.pause ? ps.pause.seconds : 0);
+    setSeconds(c, si, Math.max(0, Math.round((sec + (k === "-" ? -0.1 : 0.1)) * 100) / 100));
+  }
+  else if (k.toLowerCase() === "l") { loopOn = !loopOn; $("loop").checked = loopOn; }
+  else if (k.toLowerCase() === "o") setMode(mode === "edited" ? "original" : "edited");
+  else if (k.toLowerCase() === "d") { const x = info(c, si); if (x.follows) detach([curKey()]); }
+  else if (k.toLowerCase() === "n") { e.preventDefault(); tab = "steps"; renderTab(); const ta = $("newnote"); if (ta) ta.focus(); }
+});
+window.addEventListener("beforeunload", e => { if (dirty()) { e.preventDefault(); e.returnValue = ""; } });
+// Things scrolled into view (the selected step, a note box) land below the sticky header and
+// player, not under them.
+function stickyPadding() {
+  const header = document.querySelector("header").getBoundingClientRect().height;
+  const player = $("playercol");
+  const stuck = getComputedStyle(player).position === "sticky" && getComputedStyle(document.querySelector("main")).gridTemplateColumns.split(" ").length === 1;
+  const tabs = $("tabs").getBoundingClientRect().height;
+  document.documentElement.style.scrollPaddingTop = (header + (stuck ? player.getBoundingClientRect().height : 0) + tabs + 8) + "px";
+  player.style.top = header + "px";
+  const top = header + (stuck ? player.getBoundingClientRect().height : 0);
+  $("tabs").style.top = top + "px";
+  document.documentElement.style.setProperty("--below-tabs", (top + tabs) + "px");
+}
+const sizes = new ResizeObserver(stickyPadding);
+sizes.observe(document.body);
+sizes.observe(document.querySelector("header"));            // a long status message makes it taller
+window.addEventListener("resize", stickyPadding);
+
+(async () => {
+  const q = new URLSearchParams(location.search).get("file");
+  try {
+    try { await load(q || START_FILE); }
+    catch (e) { if (!q || q === START_FILE) throw e; await load(START_FILE); }   // an old or mistyped link
+    const {jobs} = await api("/api/jobs");
+    jobs.forEach(j => { if (j.state === "done" || j.state === "failed") jobsSeen.add(j.id); });
+    if (jobs.some(j => j.state === "queued" || j.state === "running")) pollJobs();
+  }
+  catch (e) { status("Could not load: " + e.message, "err"); }
+})();
+</script>
+</body>
+</html>

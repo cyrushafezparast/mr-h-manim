@@ -1,0 +1,14 @@
+{
+  "steps": {
+    "LineUpThenCut/the cut/2": {
+      "speed": 1.5,
+      "expect": "Create(Line) Create(VGroup)x6",
+      "why": "the lines that make the cut should draw about 1.5x faster"
+    },
+    "LineUpThenCut/the cut/3": {
+      "speed": 0.67,
+      "expect": "FadeIn(Brace)x2 FadeIn(Tex)x2 Create(RoundedRectangle)x2",
+      "why": "drawing the boxes about 1.5x slower (the braces and box labels share this step, so they slow too)"
+    }
+  }
+}

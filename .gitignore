@@ -1,0 +1,24 @@
+# Python environment and caches (rebuild with the steps in README.md)
+.venv/
+__pycache__/
+*.pyc
+
+# Renders: regenerated from the code by render.py (raw output and caches; each video's
+# previews and finals)
+.work/
+previews/
+final/
+
+# Your own videos and this machine's settings: they stay out of the tool's repo. Put the videos
+# elsewhere with settings.toml (see README.md)
+/videos/
+/settings.toml
+
+# Throwaway experiments
+sandbox/
+
+# Local archives and backups
+*.zip
+
+# Claude Code machine-local settings
+.claude/settings.local.json
