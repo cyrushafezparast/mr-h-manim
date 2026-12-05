@@ -230,8 +230,8 @@ def warn_if_stale(scene_file: Path, scene: str, quality: str, what: str):
 
 
 def clip_title(scene: str) -> str:
-    """EachWayCountedTwice -> Each way counted twice."""
-    words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", scene).split()
+    """EachWayCountedTwice -> Each way counted twice; OrderPicksAPath -> Order picks a path."""
+    words = re.sub(r"(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])", " ", scene).split()
     return " ".join([words[0]] + [w.lower() for w in words[1:]])
 
 
@@ -380,6 +380,9 @@ def write_step_list(scene_file: Path, clips: list[Path]) -> Path:
 
 
 def main():
+    # Manim's output is UTF-8 (PYTHONIOENCODING in run_manim). Redirected to a file on Windows, our
+    # stdout would be cp1252 and fail on the first character outside it, hiding manim's output.
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("mode", choices=["still", "sheet", "final", "draft", "tune"])
     ap.add_argument("scene_file", type=Path, nargs="?")

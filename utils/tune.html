@@ -652,7 +652,7 @@ function renderHeader() {
   $("render").disabled = !clip();
 }
 function clipTitle(scene) {
-  const w = scene.replace(/([a-z0-9])([A-Z])/g, "$1 $2").split(" ");
+  const w = scene.replace(/([a-z0-9])([A-Z])/g, "$1 $2").replace(/([A-Z])([A-Z][a-z])/g, "$1 $2").split(" ");
   return [w[0], ...w.slice(1).map(x => x.toLowerCase())].join(" ");
 }
 function renderStale() {
