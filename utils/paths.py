@@ -32,7 +32,8 @@ def _videos_dir() -> Path:
     """settings.toml's videos_dir: absolute, or relative to the project folder."""
     raw = "videos"
     if SETTINGS.exists():
-        raw = tomllib.loads(SETTINGS.read_text(encoding="utf-8")).get("videos_dir", raw)
+        # utf-8-sig: some Windows editors save UTF-8 with a byte-order mark, which tomllib rejects
+        raw = tomllib.loads(SETTINGS.read_text(encoding="utf-8-sig")).get("videos_dir", raw)
     p = Path(raw).expanduser()
     return (p if p.is_absolute() else ROOT / p).resolve()
 

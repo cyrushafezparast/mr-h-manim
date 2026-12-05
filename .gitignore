@@ -20,5 +20,6 @@ sandbox/
 # Local archives and backups
 *.zip
 
-# Claude Code machine-local settings
+# Claude Code: worktrees and machine-local settings
+.claude/worktrees/
 .claude/settings.local.json
