@@ -45,8 +45,9 @@ MOTION_MIN = 0.3         # frame units; smaller shifts (a caption sliding in) do
 # ---------------------------------------------------------------- reading length
 
 # Commands that are a symbol to read, one unit each: they look different in the code from x or +, but
-# a viewer reads \delta like d. Any other command (\vec, \hat, \text, \mathrm, \left, \Big, \quad,
-# \limits, ...) is formatting: it counts nothing, and its argument is read instead.
+# a viewer reads \delta like d. Any other command (\vec, \hat, \mathrm, \left, \Big, \quad, \limits,
+# ...) is formatting: it counts nothing, and its argument is read instead. Text inside maths
+# (\text{strip}, \operatorname{Var}) is read as words, not letter by letter.
 _SYMBOLS = """
     alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu xi
     pi varpi rho varrho sigma varsigma tau upsilon phi varphi chi psi omega
@@ -59,15 +60,39 @@ _SYMBOLS = """
 """
 _MATH_OPS = "|".join(_SYMBOLS.split())
 _COMMAND = r"\\[A-Za-z]+|\\."
+_TEXT_IN_MATH = re.compile(r"\\(?:text|textrm|textbf|textit|textsf|texttt|textnormal|mbox|operatorname\*?)\s*\{")
 
 
 def _text_units(s: str) -> int:
-    return len(re.findall(r"[A-Za-z]+(?:'[A-Za-z]+)?|\d+", re.sub(_COMMAND, " ", s)))
+    """Words (any alphabet, so π is a word too) and numbers."""
+    return len(re.findall(r"[^\W\d_]+(?:['’][^\W\d_]+)?|\d+", re.sub(_COMMAND, " ", s)))
+
+
+def _text_groups(s: str) -> tuple[str, list[str]]:
+    """Maths without its \\text{...} groups, and what those groups say."""
+    rest, texts, i = [], [], 0
+    for m in _TEXT_IN_MATH.finditer(s):
+        if m.start() < i:                             # inside the group just taken out
+            continue
+        depth, j = 1, m.end()
+        while j < len(s) and depth:
+            if s[j] == "\\":
+                j += 2                                # \{ \} \\ don't open or close it
+                continue
+            depth += {"{": 1, "}": -1}.get(s[j], 0)
+            j += 1
+        rest.append(s[i:m.start()])
+        texts.append(s[m.end():j - 1 if depth == 0 else len(s)])
+        i = j
+    rest.append(s[i:])
+    return " ".join(rest), texts
 
 
 def _math_units(s: str) -> int:
+    s, texts = _text_groups(s)
     ops = len(re.findall(rf"\\(?:{_MATH_OPS})(?![A-Za-z])", s))
-    return ops + len(re.findall(r"[A-Za-z]|\d+|[=+\-/<>]", re.sub(_COMMAND, " ", s)))
+    return (ops + len(re.findall(r"[A-Za-z]|\d+|[=+\-/<>]", re.sub(_COMMAND, " ", s)))
+            + sum(_text_units(t) for t in texts))
 
 
 def reading_units(mob) -> int:

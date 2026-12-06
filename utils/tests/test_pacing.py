@@ -76,6 +76,28 @@ class ReadingUnits(unittest.TestCase):
         self.assertEqual(pacing._math_units(r"\sum\limits_{i=1}^{n}"), 5)       # \lim is not \limits
         self.assertEqual(pacing._math_units(r"\int \quad \infty"), 2)           # \in is not \int, nor \inf \infty
 
+    def test_accents_and_fonts_count_their_letters(self):
+        self.assertEqual(pacing._math_units(r"\hat{x}"), 1)
+        self.assertEqual(pacing._math_units(r"\vec{v} + \vec{w}"), 3)
+        self.assertEqual(pacing._math_units(r"\mathrm{P}_n"), 2)
+        self.assertEqual(pacing._math_units(r"\mathbf{AB}"), 2)                 # a maths font: symbols, not a word
+
+    def test_text_inside_maths_is_read_as_words(self):
+        self.assertEqual(pacing._math_units(r"\text{so}\quad x"), 2)
+        self.assertEqual(pacing._math_units(r"\iint_{\text{strip}} f\,dA"), 5)  # iint, strip, f, d, A
+        self.assertEqual(pacing._math_units(r"\text{, the corner's angle}"), 3)
+        self.assertEqual(pacing._math_units(r"\text{for all } n \geq 3"), 5)
+        self.assertEqual(pacing._math_units(r"\operatorname{Var}(X)"), 2)
+        self.assertEqual(pacing._math_units(r"\textbf{a {b} c} + \text{set \{1\}}"), 6)  # a b c, +, set 1
+        self.assertEqual(pacing._math_units(r"\text{\textbf{bold} move}"), 2)    # nested: read once
+        self.assertEqual(pacing._math_units(r"x + \text{never closed"), 4)       # x, +, never, closed
+
+    def test_words_in_any_alphabet(self):
+        self.assertEqual(pacing._text_units("π is about 3"), 4)
+        self.assertEqual(pacing._text_units("α and β"), 3)
+        self.assertEqual(pacing._text_units("café"), 1)
+        self.assertEqual(pacing._text_units("the corner’s angle"), 3)
+
     def test_an_iterated_integral(self):
         # int, y, =, delta, 1, int, x, =, epsilon, 1, f, d, x, d, y
         self.assertEqual(pacing._math_units(r"\int_{y=\delta}^{1}\int_{x=\varepsilon}^{1} f\,dx\,dy"), 15)
