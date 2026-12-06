@@ -195,9 +195,14 @@ class TwoLobes(LessonScene):
                   r"Fubini's theorem doesn't apply.", font_size=32, tex_environment="flushleft", color=INSIGHT)
         rows(f_def, anti, dxdy, dydx, why, buff=0.32)
 
+        # One Create(decor) gave each of its 44 pieces an equal turn: the 36 dashes of the diagonal
+        # took 3.3 s, the box snapped in (0.3 s) and the labels popped (0.45 s). Each part gets its own step.
+        axes, frame, diagonal, labels = decor
         with self.stage("the landscape"):
             self.play(Write(title[0]), Create(title[1]))
-            self.play(FadeIn(heat), Create(decor), run_time=2)
+            self.play(FadeIn(heat), Create(VGroup(axes, frame)), run_time=2)
+            self.play(Write(labels))
+            self.play(Create(diagonal), run_time=1.6)
             self.play(FadeIn(diag_label))
             self.pause("read")
 

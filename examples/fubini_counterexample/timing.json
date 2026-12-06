@@ -1,0 +1,32 @@
+{
+  "steps": {
+    "TwoLobes/the landscape/1": {"speed": 1.25, "expect": "Write(Tex) Create(Line)",
+                                 "why": "title written 25% faster"},
+    "TwoLobes/the landscape/2": {"speed": 0.667, "expect": "FadeIn(ImageMobject) Create(VGroup)",
+                                 "why": "the graph's box appears 50% more slowly"},
+    "TwoLobes/the landscape/4": {"speed": 1.25, "expect": "Create(DashedLine)",
+                                 "why": "the dashed y = x line drawn 25% faster"},
+
+    "OrderPicksAPath/cut out the corner/1": {"speed": 1.25, "expect": "FadeIn(ImageMobject) FadeIn(VGroup) Write(Tex) Create(Line)",
+                                             "why": "text writing 25% faster (the title)"},
+    "OrderPicksAPath/cut out the corner/2": {"speed": 1.25, "expect": "FadeIn(VGroup) Write(VGroup) FadeIn(VGroup)",
+                                             "why": "text writing 25% faster (the definition of I)"},
+    "OrderPicksAPath/then dy outer/3": {"speed": 1.25, "expect": "Write(Tex)",
+                                        "why": "text writing 25% faster"},
+    "OrderPicksAPath/then dx outer/3": {"speed": 1.25, "expect": "Write(Tex)",
+                                        "why": "text writing 25% faster"},
+    "OrderPicksAPath/dx inner/4": {"speed": 1.5, "expect": "animate(ValueTracker) Create(Line)",
+                                   "why": "the limit slides felt sluggish (eps -> 0, horizontal)"},
+    "OrderPicksAPath/then dy outer/2": {"speed": 1.5, "expect": "animate(ValueTracker) Create(Line)",
+                                        "why": "the limit slides felt sluggish (delta -> 0, vertical)"},
+    "OrderPicksAPath/dy inner/5": {"speed": 1.5, "expect": "animate(ValueTracker) Create(Line)",
+                                   "why": "the limit slides felt sluggish (delta -> 0, vertical)"},
+    "OrderPicksAPath/then dx outer/2": {"speed": 1.5, "expect": "animate(ValueTracker) Create(Line)",
+                                        "why": "the limit slides felt sluggish (eps -> 0, horizontal)"},
+
+    "TheAngleDecides/the formula/2": {"seconds": 3.9, "expect": "Write(MathTex)",
+                                      "why": "pause after the first line of maths 25% shorter (was 5.2 s)"},
+    "TheAngleDecides/the corner's angle/2": {"seconds": 3.0, "expect": "Write(MathTex)",
+                                             "why": "pause after the second line of maths 25% shorter (was 4.0 s, below the usual 4 s think minimum)"}
+  }
+}

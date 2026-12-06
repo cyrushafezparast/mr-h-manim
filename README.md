@@ -23,7 +23,7 @@ Rendered videos are not committed: `render.py` regenerates each video's `preview
 ## Examples
 
 - **Particles in boxes** (`examples/particles_in_boxes/`): why the number of ways to put n distinguishable particles into boxes is W = n!/(n_1! n_2! ... n_N!), a division rather than a subtraction. Five clips, about 5.3 minutes.
-- **A Fubini counterexample** (`examples/fubini_counterexample/`): why the two iterated integrals of f = (x^2 - y^2)/(x^2 + y^2)^2 over the unit square give -pi/4 and +pi/4. The order of integration decides which axis the cut-off corner approaches along, and the thin strip left along that axis keeps its integral as it shrinks. Five clips, about 5.7 minutes.
+- **A Fubini counterexample** (`examples/fubini_counterexample/`): why the two iterated integrals of f = (x^2 - y^2)/(x^2 + y^2)^2 over the unit square give -pi/4 and +pi/4. The order of integration decides which axis the cut-off corner approaches along, and the thin strip left along that axis keeps its integral as it shrinks. Five clips, about 5.8 minutes.
 - **Smoke test** (`calibration/smoke_test/`): basis vectors under a 2x2 matrix, used to calibrate the layout audit.
 
 ## Setup (Windows)

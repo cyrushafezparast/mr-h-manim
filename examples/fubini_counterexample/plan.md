@@ -37,16 +37,16 @@ Layout for all: split. Unit-square diagram in LEFT_PANEL, formulas and live read
 
 Each beat is one `with self.stage("<name>"):` block; its name is in brackets. **Pauses** lists the beat's pauses in the order they come, as the scene code has them (defaults in `utils/pacing.py`: `register` 1 s, `read` timed by the text, `think` at least 4 s; `none` marks a deliberate chain; `timing.json` can retune them). Every pause but `none` is one contact-sheet tile. Durations are on screen.
 
-### 1. `TwoLobes` (52 s)
+### 1. `TwoLobes` (59 s)
 | # | Beat | Animation | Pauses |
 |---|---|---|---|
-| 1 | (`the landscape`) Title "Same square, two answers?". Unit square; heat map: blue below y = x, coral above, brightening towards (0,0); dashed diagonal, labelled y = x | Write, Create axes, FadeIn heat map | read |
+| 1 | (`the landscape`) Title "Same square, two answers?". Unit square; heat map: blue below y = x, coral above, brightening towards (0,0); dashed diagonal, labelled y = x | Write title; Create box (axes and frame) with FadeIn heat map; Write labels; Create diagonal; FadeIn "y = x" | read |
 | 2 | (`the function`) f(x,y) = (x^2 - y^2)/(x^2+y^2)^2 = cos 2theta / r^2; lobes labelled f > 0, f < 0 | Write, FadeIn | read |
 | 3 | (`antisymmetry`) f(y,x) = -f(x,y): reflecting in y = x swaps the lobes | Write, curved arrow across the diagonal | read |
 | 4 | (`two answers`) The two iterated integrals, inner integral in brackets: dx inner = -pi/4 (coral), then dy inner = +pi/4 (blue) | Write, one then the other | read; think |
 | 5 | (`how`) "How? Near (0,0), \|f\| ~ 1/r^2, so iint \|f\| dA = oo: Fubini's theorem doesn't apply." (yellow) | Write | think |
 
-### 2. `OrderPicksAPath` (90 s)
+### 2. `OrderPicksAPath` (85 s)
 | # | Beat | Animation | Pauses |
 |---|---|---|---|
 | 1 | (`cut out the corner`) Title "Which way do we walk into the corner?". R bright, L-shaped corner dimmed, corner dot (eps, delta) = (0.35, 0.35). Right: I(eps, delta) as an iterated integral, each bound tied to its variable; "with the corner cut out, f is bounded, so here both orders give the same I"; live readout (0.000) | FadeIn, Write | read |
@@ -56,7 +56,7 @@ Each beat is one `with self.stage("<name>"):` block; its name is in brackets. **
 | 5 | (`then dx outer`) "dx outer: then eps -> 0". Corner slides along the x-axis, blue trail; readout -> +0.785; "dy first: hugs the x-axis => +pi/4" | eps tracker, Write | read; register; read |
 | 6 | (`both trails`) Both trails flash; caption (yellow): "the order of integration decides which axis the corner hugs" | Indicate, ReplacementTransform | think |
 
-### 3. `TheAngleDecides` (69 s)
+### 3. `TheAngleDecides` (72 s)
 | # | Beat | Animation | Pauses |
 |---|---|---|---|
 | 1 | (`the formula`) Title "Where is the order hiding in the formula?". Right: the cut-off formula I = tan^-1(1/eps) - tan^-1(delta/eps) - pi/4 + tan^-1(delta) | Write | read |
@@ -73,7 +73,7 @@ Each beat is one `with self.stage("<name>"):` block; its name is in brackets. **
 | 4 | (`mirror`) Corner moves near the x-axis: the strip runs along the x-axis, all blue: I > 0 | eps, delta trackers, ReplacementTransform | read |
 | 5 | (`the diagonal`) eps = delta: no strip at all, I = 0 exactly | delta tracker, ReplacementTransform | think |
 
-### 5. `TheStripThatWontVanish` (76 s): why exactly pi/4
+### 5. `TheStripThatWontVanish` (80 s): why exactly pi/4
 | # | Beat | Animation | Pauses |
 |---|---|---|---|
 | 1 | (`the strip`) Title "Why doesn't the thin strip vanish?". eps = 0: strip [0,delta] x [delta,1]; readouts delta and S(delta) | Create, FadeIn | read |
@@ -81,7 +81,7 @@ Each beat is one `with self.stage("<name>"):` block; its name is in brackets. **
 | 3 | (`zoom in`) delta back to 0.5. Zoom panel in new coordinates u = x/delta, v = y/delta: the strip becomes 0 <= u <= 1, 1 <= v <= 1/delta; iint_strip f dA = int_{v=1}^{1/delta} int_{u=0}^{1} f(u,v) du dv, because f(delta u, delta v) = delta^-2 f(u,v) and dA = delta^2 du dv | delta tracker, FadeIn panel, Write | register; read; think |
 | 4 | (`delta to 0`) delta -> 0.01: the zoomed strip runs off the top of the panel; delta -> 0: int_{v=1}^{oo} int_{u=0}^{1} f du dv = -pi/4. "Mirror image, the x-axis strip: +pi/4" | delta tracker, Write | register; read; think |
 
-**Total:** 5 min 40 s on screen, 24 chapters in the joined video.
+**Total:** 5 min 47 s on screen, 24 chapters in the joined video.
 
 ## As built
 All five scenes in `fubini_counterexample.py`. Contact-sheet tiles (one per pause, `none` excepted), as of the publishing polish:
@@ -107,7 +107,11 @@ Publishing polish:
 - Scene 3: the angle arc's radius grew from 0.9 to 1.1, so the phi label clears it (0.25 units, was 0.05). Wider spacing around the minus signs keeps the yellow box off them (0.19 and 0.23 units, was 0.11 and 0.15).
 - Scene 4: the held state while the triangles fade in is now a deliberate register pause, and another follows the flip.
 - `verify.py` re-run: all checks pass (no on-screen maths changed).
-- Finals (1080p60): `final/<Scene>.mp4` for each clip and `final/fubini_counterexample_1080p.mp4` (5 min 40 s, 24 chapters). Audit clean at 1080p.
+- Tuning (`timing.json`, each entry with its `why`):
+  - Scene 1: the title and the dashed y = x line are written 25% faster; the box and heat map appear 50% more slowly. The opening is split in code into box, labels, then diagonal, so each has its own speed. (One `Create` over the whole decoration gave each of its 44 pieces an equal turn: the diagonal's 36 dashes took most of the step and the axis labels popped.)
+  - Scene 2: the four text-writing steps (the title, the definition of I and the two "hugs the axis" lines) are 25% faster, and the four limit slides (eps -> 0 and delta -> 0, twice each) 1.5x faster.
+  - Scene 3: the pauses after the formula and the angle line are 25% shorter, 3.9 s and 3.0 s. The second is deliberately below the usual 4 s minimum for a think pause.
+- Finals (1080p60): `final/<Scene>.mp4` for each clip and `final/fubini_counterexample_1080p.mp4` (5 min 47 s, 24 chapters): TwoLobes 59 s, OrderPicksAPath 85 s, TheAngleDecides 72 s, CancellationLeavesAStrip 51 s, TheStripThatWontVanish 80 s. Audit clean.
 
 ## Known cosmetic issues
 Fixed in the publishing polish: the faint "y = x" label (scene 1), the phi label on the arc and the box tight against the minus signs (scene 3), the unplanned held state (scene 4).
