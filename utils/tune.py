@@ -176,7 +176,7 @@ def text_fields(source: str, rec: dict) -> dict:
 
 def _literal(value: str, old: str, col: int) -> str:
     """Python source for value, in the style of the literal it replaces (raw strings stay raw;
-    a literal split over lines at LaTeX line breaks stays split)."""
+    a literal split over lines at LaTeX line breaks stays split, with the file's own line endings)."""
     m = re.match(r"([rRuU]*)('''|\"\"\"|'|\")", old.strip())
     raw = bool(m and "r" in m.group(1).lower())
     q = m.group(2) if m and len(m.group(2)) == 1 else '"'
@@ -187,7 +187,8 @@ def _literal(value: str, old: str, col: int) -> str:
         lits = [f"r{q}{p}{q}" for p in pieces]
     else:
         lits = [json.dumps(p, ensure_ascii=False) for p in pieces]
-    lit = ("\n" + " " * col).join(lits)
+    newline = "\r\n" if "\r\n" in old else "\n"
+    lit = (newline + " " * col).join(lits)
     if ast.literal_eval(lit if len(lits) == 1 else "(" + lit + ")") != value:
         lit = json.dumps(value, ensure_ascii=False)
     return lit

@@ -207,14 +207,11 @@ class EditText(unittest.TestCase):
         self.assertIn(b'Tex(r"How many paths?")\r\n', out)
         self.assertEqual(out.count(b"\n"), out.count(b"\r\n"))
 
-    # BUG: _literal joins a split literal's pieces with "\n", so editing one in a file with Windows
-    # line endings leaves a bare LF in it. Python still reads the file; git normalises it on commit.
-    # When fixed, remove expectedFailure (an unexpected success fails the suite).
-    @unittest.expectedFailure
     def test_windows_line_endings_survive_a_split_literal_edit(self):
         self.write(SCENE, "\r\n")
         self.edit("a + b \\\\c + d", "p + q \\\\r")
         out = self.file.read_bytes()
+        self.assertIn(b'stack = MathTex(r"p + q \\\\"\r\n                        r"r")\r\n', out)
         self.assertEqual(out.count(b"\n"), out.count(b"\r\n"))
 
 
