@@ -53,6 +53,33 @@ class ReadingUnits(unittest.TestCase):
         self.assertEqual(pacing._math_units(r"\top"), 0)                        # \to inside \top doesn't count
         self.assertEqual(pacing._math_units(r"x \, \\ y"), 2)                   # spacing and line breaks don't
 
+    def test_greek_letters_are_symbols(self):
+        for cmd in (r"\delta", r"\varepsilon", r"\pi", r"\varphi", r"\theta", r"\lambda", r"\Delta", r"\Omega"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(pacing._math_units(cmd), 1)
+        self.assertEqual(pacing._math_units(r"A\vec{x} = \lambda\vec{x}"), 5)  # A, x, =, lambda, x
+
+    def test_symbol_commands_count_like_the_symbols_they_draw(self):
+        self.assertEqual(pacing._math_units(r"x \le 1"), pacing._math_units(r"x \leq 1"))
+        self.assertEqual(pacing._math_units(r"x \ge 1"), pacing._math_units(r"x \geq 1"))
+        self.assertEqual(pacing._math_units(r"\tfrac{a}{b}"), pacing._math_units(r"\frac{a}{b}"))
+        for cmd in (r"\iint", r"\infty", r"\circ", r"\mapsto", r"\sim", r"\partial", r"\imath", r"\sqrt"):
+            with self.subTest(cmd=cmd):
+                self.assertEqual(pacing._math_units(cmd), 1)
+        self.assertEqual(pacing._math_units(r"\tan^{-1}(1/\varepsilon)"), 6)    # tan, -, 1, 1, /, epsilon
+
+    def test_formatting_commands_do_not_count(self):
+        self.assertEqual(pacing._math_units(r"\hat{\imath}"), 1)
+        self.assertEqual(pacing._math_units(r"\left( x \right)"), 1)            # \le is not \left
+        self.assertEqual(pacing._math_units(r"\Big( x \Big)"), 1)
+        self.assertEqual(pacing._math_units(r"\mathrm{d}x"), 2)
+        self.assertEqual(pacing._math_units(r"\sum\limits_{i=1}^{n}"), 5)       # \lim is not \limits
+        self.assertEqual(pacing._math_units(r"\int \quad \infty"), 2)           # \in is not \int, nor \inf \infty
+
+    def test_an_iterated_integral(self):
+        # int, y, =, delta, 1, int, x, =, epsilon, 1, f, d, x, d, y
+        self.assertEqual(pacing._math_units(r"\int_{y=\delta}^{1}\int_{x=\varepsilon}^{1} f\,dx\,dy"), 15)
+
 
 class ReadingTime(unittest.TestCase):
     """read_seconds: serial reading, each text no earlier than it appeared, at least READ_MIN."""

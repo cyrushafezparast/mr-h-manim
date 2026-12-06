@@ -44,7 +44,20 @@ MOTION_MIN = 0.3         # frame units; smaller shifts (a caption sliding in) do
 
 # ---------------------------------------------------------------- reading length
 
-_MATH_OPS = r"times|div|cdot|cdots|ldots|frac|prod|sum|int|Longrightarrow|Rightarrow|to|neq|leq|geq|approx|pm"
+# Commands that are a symbol to read, one unit each: they look different in the code from x or +, but
+# a viewer reads \delta like d. Any other command (\vec, \hat, \text, \mathrm, \left, \Big, \quad,
+# \limits, ...) is formatting: it counts nothing, and its argument is read instead.
+_SYMBOLS = """
+    alpha beta gamma delta epsilon varepsilon zeta eta theta vartheta iota kappa lambda mu nu xi
+    pi varpi rho varrho sigma varsigma tau upsilon phi varphi chi psi omega
+    Gamma Delta Theta Lambda Xi Pi Sigma Upsilon Phi Psi Omega ell hbar imath jmath
+    times div cdot cdots ldots vdots pm mp circ infty partial nabla
+    frac tfrac dfrac sqrt prod sum int iint iiint oint
+    to mapsto Rightarrow Longrightarrow Leftrightarrow iff implies
+    neq ne leq le geq ge approx sim simeq equiv propto in notin subset subseteq
+    sin cos tan sec csc cot sinh cosh tanh arcsin arccos arctan exp log ln lim max min det
+"""
+_MATH_OPS = "|".join(_SYMBOLS.split())
 _COMMAND = r"\\[A-Za-z]+|\\."
 
 
