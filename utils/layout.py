@@ -36,8 +36,8 @@ from pathlib import Path
 import numpy as np
 from manim import (
     DOWN, LEFT, RIGHT, UP, UL,
-    CoordinateSystem, DecimalNumber, Line, MarkupText, Mobject, Scene,
-    SingleStringMathTex, Tex, Text, Transform, VGroup, Wait, config,
+    CoordinateSystem, DashedLine, DashedVMobject, DecimalNumber, Line, MarkupText, Mobject, Scene,
+    SingleStringMathTex, Tex, Text, Transform, VGroup, VMobject, Wait, config,
 )
 
 from utils import pacing, timing
@@ -140,7 +140,7 @@ def make_title(text: str, font_size: float = 40, color=TEXT) -> VGroup:
 
 TEXT_TYPES = (SingleStringMathTex, Text, MarkupText, DecimalNumber)  # MathTex/Tex are SingleStringMathTex
 OVERLAP_TOL = 0.02   # bounding boxes may touch, not overlap
-LINE_CLEARANCE = 0.05  # lines/arrowheads must stay at least this far from any text box
+LINE_CLEARANCE = 0.05  # lines, curves and arrowheads must stay at least this far from text (its glyphs' boxes)
 
 
 def _visible(m: Mobject) -> bool:
@@ -155,8 +155,10 @@ def _text_of(m: Mobject) -> str:
         s = m.text
     elif isinstance(m, DecimalNumber):
         s = str(m.number)
-    else:
+    elif isinstance(m, Line) or m.has_points():
         s = f"{type(m).__name__} {np.round(m.get_start()[:2], 2)}->{np.round(m.get_end()[:2], 2)}"
+    else:                                               # a DashedVMobject: only its dashes have points
+        s = f"{type(m).__name__} at {np.round(m.get_center()[:2], 2)}"
     return " ".join(s.split())
 
 
@@ -165,70 +167,152 @@ def _name(m: Mobject) -> str:
     return '"' + (s if len(s) <= 40 else s[:37] + "...") + '"'
 
 
-def _collect(mobjects):
-    """Outermost text mobjects, plus Lines/Arrows that are not part of a grid or axes."""
-    texts, lines = [], []
+def _stroked(m: VMobject) -> bool:
+    """Whether m's own outline is drawn."""
+    return m.get_stroke_width() > 0 and m.get_stroke_opacity() > 0.05
 
-    def walk(m, in_coords):
+
+def _collect(mobjects):
+    """Outermost text mobjects, and the drawn paths text must keep clear of: Lines and Arrows,
+    and any other stroked VMobject (plotted curves, arcs, outlines), except parts of grids and axes."""
+    texts, paths = [], []
+
+    def walk(m, in_coords, in_line):
         if getattr(m, "layout_ignore", False):
             return
         if isinstance(m, TEXT_TYPES):
             if _visible(m):
                 texts.append(m)
             return
-        if isinstance(m, Line) and not in_coords and _visible(m) and m.get_length() > 1e-3:
-            lines.append(m)
+        if not in_coords:
+            if isinstance(m, (DashedLine, DashedVMobject)):   # one path, not one per dash
+                if not in_line and _visible(m) and not (isinstance(m, Line) and m.get_length() <= 1e-3):
+                    paths.append(m)
+                return
+            if isinstance(m, Line):
+                if _visible(m) and m.get_length() > 1e-3:
+                    paths.append(m)
+            elif isinstance(m, VMobject) and not in_line and m.has_points() and _stroked(m):
+                paths.append(m)                          # (a Line's tips are part of the Line)
         for sub in m.submobjects:
-            walk(sub, in_coords or isinstance(m, CoordinateSystem))
+            walk(sub, in_coords or isinstance(m, CoordinateSystem), in_line or isinstance(m, Line))
 
     for m in mobjects:
-        walk(m, False)
-    return texts, lines
+        walk(m, False, False)
+    return texts, paths
+
+
+_T = np.linspace(0, 1, 7)    # each cubic Bezier piece of a path is tested as 6 straight chords
+_BERNSTEIN = np.stack([(1 - _T) ** 3, 3 * (1 - _T) ** 2 * _T, 3 * (1 - _T) * _T ** 2, _T ** 3], axis=1)
+
+
+def _chords(vm) -> np.ndarray:
+    """vm's own path as short straight chords: shape (n, 2, 2), each row (start, end) in xy."""
+    n = len(vm.points) // 4
+    if n == 0:
+        return np.empty((0, 2, 2))
+    on = np.einsum("tk,nkd->ntd", _BERNSTEIN, vm.points[:4 * n, :2].reshape(n, 4, 2))
+    return np.stack([on[:, :-1], on[:, 1:]], axis=2).reshape(-1, 2, 2)
+
+
+def _segments(path) -> np.ndarray:
+    """A drawn path as straight segments, shape (n, 2, 2)."""
+    if isinstance(path, Line):
+        # Straight start -> end (DashedLine has no own points), plus the arrowheads, since a wide
+        # tip can hit a label the centre line misses.
+        segs = [np.array([[path.get_start()[:2], path.get_end()[:2]]])]
+        segs += [_chords(p) for tip in path.get_tips() for p in tip.family_members_with_points()]
+    elif isinstance(path, DashedVMobject):
+        segs = [_chords(dash) for dash in path.family_members_with_points()]
+    else:
+        segs = [_chords(path)]
+    return np.concatenate(segs)
+
+
+def _crosses(segs: np.ndarray, x0: float, x1: float, y0: float, y1: float) -> bool:
+    """Whether any segment passes through the open box x0 < x < x1, y0 < y < y1 (slab test)."""
+    lo, hi = np.array([x0, y0]), np.array([x1, y1])
+    p, d = segs[:, 0], segs[:, 1] - segs[:, 0]
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ta, tb = (lo - p) / d, (hi - p) / d
+    flat, inside = d == 0, (p > lo) & (p < hi)          # parallel to an axis: in that slab or never
+    t_in = np.where(flat, np.where(inside, -np.inf, np.inf), np.minimum(ta, tb))
+    t_out = np.where(flat, np.where(inside, np.inf, -np.inf), np.maximum(ta, tb))
+    return bool((np.maximum(t_in.max(axis=1), 0) < np.minimum(t_out.min(axis=1), 1)).any())
+
+
+def _near(segs: np.ndarray, l: float, r: float, b: float, t: float, c: float) -> bool:
+    """Whether any segment comes closer than c to the box [l, r] x [b, t] (straight-line distance,
+    so a box's corners reach c, not c * sqrt 2). A segment clear of a box is nearest it at one of
+    its own ends or at one of the box's corners."""
+    if _crosses(segs, l, r, b, t):
+        return True
+    lo, hi = np.array([l, b]), np.array([r, t])
+    ends = segs.reshape(-1, 2)
+    if (((ends - np.clip(ends, lo, hi)) ** 2).sum(axis=1) < c * c).any():
+        return True
+    p, d = segs[:, 0], segs[:, 1] - segs[:, 0]
+    dd = (d * d).sum(axis=1)
+    rel = np.array([[l, b], [l, t], [r, b], [r, t]])[:, None, :] - p          # (corner, segment, xy)
+    u = np.clip((rel * d).sum(axis=2) / np.where(dd > 0, dd, 1.0), 0, 1)
+    return bool((((rel - u[..., None] * d) ** 2).sum(axis=2) < c * c).any())
+
+
+def _glyph_boxes(t) -> list:
+    """(left, right, bottom, top) of each visible glyph of text t."""
+    out = []
+    for g in t.family_members_with_points():
+        if g.get_fill_opacity() > 0.05 or g.get_stroke_opacity() > 0.05:
+            (gl, gb), (gr, gt) = g.points[:, :2].min(axis=0), g.points[:, :2].max(axis=0)
+            out.append((gl, gr, gb, gt))
+    return out
 
 
 def audit_layout(mobjects) -> list[str]:
     """Return a list of layout problems for the given top-level mobjects.
 
     Checks: text outside the projector-safe area; content text inside the title zone
-    (when a title is present); overlapping text; a Line/Arrow (shaft or head) within
+    (when a title is present); overlapping text; a drawn line or curve (a Line or Arrow,
+    shaft or head; a plotted curve, arc, outline or any other stroked path) within
     LINE_CLEARANCE of text. Grids and axes (CoordinateSystem) are exempt from the line
     check: labels on a grid are expected, so give them a background stroke instead.
     Set `mob.layout_ignore = True` to exempt a deliberate exception.
     """
-    texts, lines = _collect(mobjects)
+    texts, paths = _collect(mobjects)
     problems = []
     has_title = any(getattr(t, "layout_role", None) == "title" for t in texts)
+    # each text's box (left, right, bottom, top), worked out once: it is the slow part
+    box = {id(t): (t.get_left()[0], t.get_right()[0], t.get_bottom()[1], t.get_top()[1]) for t in texts}
 
     for t in texts:
-        l, r = t.get_left()[0], t.get_right()[0]
-        b, top = t.get_bottom()[1], t.get_top()[1]
+        l, r, b, top = box[id(t)]
         if l < -SAFE_X or r > SAFE_X or b < -SAFE_Y or top > SAFE_Y + 1e-6:
             problems.append(f"outside safe area: {_name(t)} spans x[{l:.2f},{r:.2f}] y[{b:.2f},{top:.2f}]")
         if has_title and getattr(t, "layout_role", None) != "title" and top > CONTENT_TOP + 0.02:
             problems.append(f"in title zone: {_name(t)} top at y={top:.2f} (limit {CONTENT_TOP})")
 
     for i, a in enumerate(texts):
+        al, ar, ab, at = box[id(a)]
         for b in texts[i + 1:]:
-            dx = min(a.get_right()[0], b.get_right()[0]) - max(a.get_left()[0], b.get_left()[0])
-            dy = min(a.get_top()[1], b.get_top()[1]) - max(a.get_bottom()[1], b.get_bottom()[1])
+            bl, br, bb, bt = box[id(b)]
+            dx, dy = min(ar, br) - max(al, bl), min(at, bt) - max(ab, bb)
             if dx > OVERLAP_TOL and dy > OVERLAP_TOL:
                 problems.append(f"text overlap: {_name(a)} and {_name(b)} ({dx:.2f} x {dy:.2f})")
 
-    for ln in lines:
-        # Straight segment start -> end (DashedLine has no own points), plus arrowhead
-        # corners, since a wide tip can hit a label the centre line misses.
-        s, e = ln.get_start(), ln.get_end()
-        samples = s + np.linspace(0, 1, 41)[:, None] * (e - s)
-        tips = ln.get_tips()
-        if len(tips):
-            samples = np.vstack([samples, *[tip.get_anchors() for tip in tips]])
+    c = LINE_CLEARANCE
+    for path in paths:
+        segs = _segments(path)
+        if not len(segs):
+            continue
+        (px0, py0), (px1, py1) = segs.min(axis=(0, 1)), segs.max(axis=(0, 1))
         for t in texts:
-            c = LINE_CLEARANCE
-            x0, x1 = t.get_left()[0] - c, t.get_right()[0] + c
-            y0, y1 = t.get_bottom()[1] - c, t.get_top()[1] + c
-            inside = (samples[:, 0] > x0) & (samples[:, 0] < x1) & (samples[:, 1] > y0) & (samples[:, 1] < y1)
-            if inside.any():
-                problems.append(f"line within {c} of text: {_name(ln)} and {_name(t)}")
+            l, r, b, top = box[id(t)]
+            if not (px1 > l - c and px0 < r + c and py1 > b - c and py0 < top + c):
+                continue
+            # Near the text's box, then near the ink: a box framing one term of an equation
+            # sits inside the equation's box but clear of its glyphs.
+            if _near(segs, l, r, b, top, c) and any(_near(segs, *g, c) for g in _glyph_boxes(t)):
+                problems.append(f"line within {c} of text: {_name(path)} and {_name(t)}")
     return problems
 
 
@@ -313,7 +397,7 @@ class LessonScene(Scene):
 
     Checks, each problem printed once as a line that render.py collects:
       LAYOUT  at every pause and at the end: text outside the safe area, content text in the
-              title zone, overlapping text, a line or arrowhead within 0.05 of text.
+              title zone, overlapping text, a line, curve or arrowhead within 0.05 of text.
       PACING  a step that moves something, followed by another step with no pause between
               (the viewer needs a moment to take a motion in before the next thing
               happens); a clip that doesn't end on a pause. pause("none") marks a
