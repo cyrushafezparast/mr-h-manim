@@ -320,8 +320,9 @@ def cmd_final_all(scene_file: Path) -> list[str]:
 
 
 def fmt_t(t: float) -> str:
-    m, s = divmod(t, 60)
-    return f"{int(m)}:{s:04.1f}"
+    """m:ss.s, rounded to tenths before splitting off the minutes (59.96 s is 1:00.0, not 0:60.0)."""
+    m, tenths = divmod(round(t * 10), 600)
+    return f"{m}:{tenths // 10:02d}.{tenths % 10}"
 
 
 def write_step_list(scene_file: Path, clips: list[Path]) -> Path:

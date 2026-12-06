@@ -114,11 +114,11 @@ class StepListTimes(unittest.TestCase):
         self.assertEqual(render.fmt_t(65.3), "1:05.3")
         self.assertEqual(render.fmt_t(600), "10:00.0")
 
-    # BUG: seconds are rounded after splitting off the minutes, so 59.96 s shows as "0:60.0".
-    # When fixed, remove expectedFailure.
-    @unittest.expectedFailure
     def test_rounding_up_to_the_next_minute(self):
         self.assertEqual(render.fmt_t(59.96), "1:00.0")
+        self.assertEqual(render.fmt_t(119.97), "2:00.0")
+        self.assertEqual(render.fmt_t(59.94), "0:59.9")
+        self.assertEqual(render.fmt_t(9.96), "0:10.0")
 
 
 class SceneFileHome(unittest.TestCase):
