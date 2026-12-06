@@ -164,6 +164,63 @@ def displacement(anim, before: dict) -> float:
     return float(max(np.linalg.norm(p - q) for p, q in pairs))
 
 
+def _drawn(m) -> bool:
+    from manim import VMobject
+    from manim.mobject.types.image_mobject import AbstractImageMobject
+    from manim.mobject.types.point_cloud_mobject import PMobject
+    return isinstance(m, (VMobject, AbstractImageMobject, PMobject))
+
+
+def drives_others(anim) -> bool:
+    """Whether anim changes something that draws nothing itself, such as a ValueTracker. What the
+    viewer sees move is whatever follows it through updaters (always_redraw, add_updater), so
+    measure that with pieces() and pieces_moved(), not displacement(): a tracker's own change
+    of value is in its own units (seconds, radians), not on screen."""
+    from manim import Wait
+    return not isinstance(anim, Wait) and not any(_drawn(m) for m in anim.mobject.get_family())
+
+
+def _box(m):
+    """(lower-left, upper-right) corners of m's own points, if m is drawn and visible; else None.
+    A piece shrunk to a single point draws nothing."""
+    from manim import VMobject
+    if not _drawn(m) or not len(m.points):
+        return None
+    if isinstance(m, VMobject) and not (m.get_fill_opacity() > 0.05 or
+                                        (m.get_stroke_opacity() > 0.05 and m.get_stroke_width() > 0)):
+        return None
+    xy = m.points[:, :2]
+    lo, hi = xy.min(axis=0), xy.max(axis=0)
+    return (lo, hi) if (hi - lo).max() > 1e-6 else None
+
+
+def pieces(mobjects, skip: set) -> dict:
+    """id -> (piece, its box) for every visible piece of the picture whose id isn't in skip."""
+    out = {}
+    for top in mobjects:
+        for m in top.get_family():
+            if id(m) not in skip:
+                box = _box(m)
+                if box is not None:
+                    out[id(m)] = (m, box)
+    return out
+
+
+def pieces_moved(before: dict, mobjects) -> float:
+    """How far the pieces in `before` that are still visible moved: the largest shift of a
+    corner of a piece's box, so a line that swings or stretches counts, not only one that slides.
+    Appearing and vanishing are not motion: a piece hidden before or after isn't compared (when
+    an always_redraw group loses a part, Manim shrinks the part to a point at the origin). Nor
+    are pieces made afresh every frame (a DecimalNumber's digits): a number changing is not motion."""
+    now = {id(m) for top in mobjects for m in top.get_family()}
+    best = 0.0
+    for k, (m, (lo, hi)) in before.items():
+        box = _box(m) if k in now else None        # `before` holds m, so its id can't be reused
+        if box is not None:
+            best = max(best, float(np.linalg.norm(box[0] - lo)), float(np.linalg.norm(box[1] - hi)))
+    return best
+
+
 # ---------------------------------------------------------------- fingerprints
 
 _GROUPS = ("AnimationGroup", "LaggedStart", "LaggedStartMap", "Succession")

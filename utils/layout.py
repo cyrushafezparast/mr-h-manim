@@ -401,7 +401,8 @@ class LessonScene(Scene):
       PACING  a step that moves something, followed by another step with no pause between
               (the viewer needs a moment to take a motion in before the next thing
               happens); a clip that doesn't end on a pause. pause("none") marks a
-              deliberate chain.
+              deliberate chain. A step that animates a ValueTracker is measured by what its
+              updaters move on screen, not by the tracker's change of value.
       TIMING  a timing.json entry that no longer matches its step, or matches no step.
 
     For render.py: saves the frame of every pause except ticks (contact-sheet tiles), and
@@ -476,6 +477,10 @@ class LessonScene(Scene):
             anim.run_time = anim.run_time * factor
         leaves = list(pacing.leaves(anims))
         before = {id(a): pacing.centers(a.mobject) for a in leaves if not isinstance(a, Transform)}
+        drivers = {id(a) for a in leaves if pacing.drives_others(a)}     # ValueTrackers and the like
+        if drivers:   # what they move on screen: the pieces no animation in this step moves itself
+            pieces = pacing.pieces(self.mobjects + self.foreground_mobjects,
+                                   {id(m) for a in leaves for m in a.mobject.get_family()})
         on_before = set(self._on_screen())
         start = self._vtime
         frozen = self._play_frames(*anims, subcaption=subcaption, subcaption_duration=subcaption_duration,
@@ -484,7 +489,9 @@ class LessonScene(Scene):
         new = [t for t in on_screen if t not in on_before]
         for t in new:
             self._appeared[t] = self._vtime
-        motion = max((pacing.displacement(a, before) for a in leaves), default=0.0)
+        motion = max((pacing.displacement(a, before) for a in leaves if id(a) not in drivers), default=0.0)
+        if drivers:
+            motion = max(motion, pacing.pieces_moved(pieces, self.mobjects + self.foreground_mobjects))
         step.update({
             "start": start, "anim": self._vtime - start, "base": base, "anim_frozen": frozen, "speed": speed,
             "fields": st["fields"], "source": st["source"], "named": st["named"], "auto": st["auto"],
