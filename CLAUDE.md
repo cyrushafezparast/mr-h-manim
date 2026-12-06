@@ -23,6 +23,7 @@ One folder per video. The teacher's videos live in the folder `settings.toml` na
 | `utils/pacing.py` | Pause kinds and their defaults, the reading-time rule |
 | `utils/timing.py` | The `timing.json` format; how a step's speed and pause are resolved; the timeline simulator that renders and the tuning page share; out-of-date checks |
 | `utils/tune.py`, `utils/tune.html` | The tuning page (`render.py tune`): instant preview of speed and pause changes, groups, a video's defaults, on-screen text edits, notes, renders |
+| `utils/tests/` | The engine's unit tests (`unittest`, about a second, no renders): `.venv\Scripts\python.exe -m unittest discover -s utils/tests -t .`. Run them after any change to `utils/` or `render.py`. They live in a subfolder because every `.py` file directly in `utils/` counts as engine code for the out-of-date checks |
 | `render.py` | `still` / `sheet` / `final` renders for the QA loop; `draft` numbers and joins the low-res clips and writes the step list; `tune` serves the tuning page. It refuses a scene file that isn't `<name>/<name>.py`, since its outputs go into that folder |
 | `templates/plan.md` | The blank storyboard |
 | `calibration/smoke_test/` | Calibration scene, laid out like a video. Re-render it after any change to `utils/` |
