@@ -81,6 +81,14 @@ Serves http://127.0.0.1:8765 (this machine only; `--port` to change it) for the 
 
 To try it on an example, copy the example's folder into `videos/` first: the page only works on your own videos.
 
+## Tests
+
+```powershell
+.venv\Scripts\python.exe -m unittest discover -s utils/tests -t .
+```
+
+The engine's tests, in `utils/tests/`, cover what needs no rendering, in about a second: pause kinds and the reading-time rule (`pacing.py`); which `timing.json` setting applies to a step, stale and orphaned entries, the timeline on a hand-worked clip, and the out-of-date checks (`timing.py`); the tuning page's text editing, from finding the literals to writing them back and refusing LaTeX left open (`tune.py`, on temporary copies, with renders stubbed); and clip titles and chapter metadata (`render.py`). Standard library `unittest` only. Tests marked `expectedFailure` document known bugs: remove the mark with the fix. Rendering itself is checked by the audit and the contact sheets, as before.
+
 ## Licence
 
 MIT: see [LICENSE](LICENSE), except the examples. Each example in `examples/` (its code, storyboard, maths checks and the clips it renders) is [CC BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/): see the `LICENSE` in its folder. The two skills in `.claude/skills/` are third-party, also MIT, by Adithya S Kolavi; each folder keeps its own `LICENSE.txt`.
