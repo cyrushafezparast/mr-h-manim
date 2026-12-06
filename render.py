@@ -239,6 +239,11 @@ def _meta(text: str) -> str:
     return re.sub(r"([=;#\\\n])", r"\\\1", text)
 
 
+def _concat_path(path: Path) -> str:
+    """A path quoted for ffmpeg's concat list: inside '...' only ' is special, written '\\''."""
+    return "'" + path.as_posix().replace("'", "'\\''") + "'"
+
+
 def join_clips(scene_file: Path, clips: list[tuple[str, Path]], out: Path, quality: str) -> Path | None:
     """Join clips (scene, video) into out, with a chapter per stage, timed from the step records."""
     import av
@@ -268,7 +273,7 @@ def join_clips(scene_file: Path, clips: list[tuple[str, Path]], out: Path, quali
                  f"title={_meta(title)}"]
     stem = out.stem
     listing = WORK / f"{stem}_clips.txt"
-    listing.write_text("".join(f"file '{v.as_posix()}'\n" for _, v in clips), encoding="utf-8")
+    listing.write_text("".join(f"file {_concat_path(v)}\n" for _, v in clips), encoding="utf-8")
     meta_file = WORK / f"{stem}_chapters.txt"
     meta_file.write_text("\n".join(meta) + "\n", encoding="utf-8")
     subprocess.run([ffmpeg, "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", str(listing),

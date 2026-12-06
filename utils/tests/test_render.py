@@ -96,11 +96,8 @@ class Chapters(unittest.TestCase):
         self.assertEqual(cmd[cmd.index("-map_chapters") + 1], "1")
         self.assertEqual(out.name, "demo_all.mp4")
 
-    # BUG: the concat list quotes each path in '...' without escaping a ' inside it, so ffmpeg
-    # can't open a clip whose path has one (a videos folder in a user folder named O'Brien, say).
-    # FFmpeg's quoting writes ' as '\''. When fixed, remove expectedFailure.
-    @unittest.expectedFailure
     def test_a_path_with_an_apostrophe(self):
+        # A videos folder in a user folder named O'Brien, say: ffmpeg's quoting writes ' as '\''.
         clip = Path("D:/O'Brien/videos/demo/previews/1_Demo.mp4")
         _, _, listing, _ = self.join([("Demo", clip)], {}, {"1_Demo.mp4": 1.0})
         self.assertEqual(listing, "file 'D:/O'\\''Brien/videos/demo/previews/1_Demo.mp4'\n")
